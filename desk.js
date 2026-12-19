@@ -934,9 +934,9 @@
       const a = project(...dx, 0),
         b = project(...dy, 0),
         c = project(...origin, 1);
-      // A stationary compact book is front-facing. Keep its scrolling SVGs
+      // A stationary open book is front-facing. Keep its scrolling SVGs
       // in a flat layer instead of a perspective-transformed scroll container.
-      if (node === lab && !bookView.inert && !flight && !pan) {
+      if ((node === lab || node === left || node === right) && !bookView.inert && !flight && !pan) {
         const scale = 1 / c[3];
         node.style.transform = "matrix(" +
           [a[0], a[1], b[0], b[1], c[0], c[1]].map(v => v * scale).join(",") + ")";
@@ -1542,7 +1542,7 @@
         pagePixels.replaceWith(nextPixels);
         pagePixels = nextPixels;
       }
-      pagePixels.hidden = !(mobile && wake === 1 && !flight && !pan);
+      pagePixels.hidden = !(wake === 1 && !flight && !pan);
       if (!pagePixels.hidden) {
         display.updateWorldMatrix(true, false);
         const corner = sign => new V(sign * 0.51, -sign * 1.143, 0)
@@ -1637,14 +1637,35 @@
       avg = avg ? avg * 0.92 + gap * 0.08 : gap;
       if (++count < 45 || avg < 36 || quality <= 0.6) return;
       quality = Math.max(0.6, quality * 0.8);
+      scheduleDetail();
       avg = count = 0;
       applySize();
       renderer.render(scene, camera);
+    }
+    // Adaptive downsampling is temporary. Repaint the settled scene at
+    // its normal resolution, even when the solver skips redundant frames.
+    let detailTimer;
+    function scheduleDetail() {
+      clearTimeout(detailTimer);
+      if (quality === 1) return;
+      detailTimer = setTimeout(() => {
+        quality = 1;
+        avg = count = 0;
+        applySize();
+        previousBookReady = false;
+        textureChanged = true;
+        queue();
+      }, 450);
+    }
+    function onScroll() {
+      if (quality < 1) scheduleDetail();
+      queue();
     }
     function queue() {
       if (!frame) frame = requestAnimationFrame(draw);
     }
     function fallback() {
+      clearTimeout(detailTimer);
       cancelAnimationFrame(frame);
       cancelAnimationFrame(resizing);
       clearTimeout(idle);
@@ -1660,7 +1681,7 @@
       oldTour.hidden = false;
       link.href = "#tour";
       document.removeEventListener("visibilitychange", queue);
-      removeEventListener("scroll", queue);
+      removeEventListener("scroll", onScroll);
       removeEventListener("resize", onResize);
       root.classList.remove("live");
       tip.remove();
@@ -1685,7 +1706,7 @@
     };
     canvas.addEventListener("webglcontextlost", fallback, { once: true });
     still.addEventListener("change", fallback, { once: true });
-    addEventListener("scroll", queue, { passive: true });
+    addEventListener("scroll", onScroll, { passive: true });
     addEventListener("resize", onResize);
     document.addEventListener("visibilitychange", queue);
     resize();

@@ -3073,6 +3073,7 @@ details p {
   padding: 4px 0;
 }
 .desk.stack-phone .phone-details {
+  translate: none;
   z-index: 2;
   top: auto;
   bottom: 54px;
