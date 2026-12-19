@@ -211,6 +211,13 @@ function makeNoticeboard({
     0,
     0.01,
   );
+  // Darken only the view beyond the glass at local night hours.
+  const nightGlass = mesh(windowFrame, new T.PlaneGeometry(6.44, 7.96),
+    new T.MeshBasicMaterial({ color: 0x081426, transparent: true,
+      opacity: 0, depthWrite: false }), 0, 0, 0.105);
+  nightGlass.renderOrder = 4;
+  function setNight(night) { nightGlass.material.opacity = night ? 0.73 : 0; }
+  setNight(new Date().getHours() >= 18 || new Date().getHours() < 6);
   for (let layer = 0; layer < 3; layer++) {
     const foliage = paint(
       (c, w, h) => {
@@ -574,6 +581,7 @@ function makeNoticeboard({
   return {
     draw,
     refreshClock,
+    setNight,
     animate,
     restore() {
       for (const restore of saved) restore();

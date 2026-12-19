@@ -10,6 +10,7 @@
     antialias: true,
     alpha: false,
     powerPreference: "high-performance",
+    preserveDrawingBuffer: true,
   });
   if (!gl) return;
   let loading = 2;
@@ -902,6 +903,8 @@
       shadow,
       projectPage,
     });
+    const tourMarks = pages.map((_, index) =>
+      stop("tour-" + String(index + 1).padStart(2, "0"), tourStart + index * step));
     const flashMark = stop("flashcards", flashAt + 0.24),
       bookMark = stop("beam", bookAt + 0.18);
     const beamLink = document.createElement("a");
@@ -960,6 +963,7 @@
       for (const el of [
         bookView,
         cardView,
+        ...tourMarks,
         flashMark,
         bookMark,
         beamLink,
@@ -1115,8 +1119,7 @@
     function updateNight() {
       const hour = new Date().getHours();
       const night = hour >= 18 || hour < 6;
-      stage.style.setProperty("--room-light", night ? "0.42" : "1");
-      stage.style.setProperty("--room-background", night ? "#252a35" : "#ffdab9");
+      wallTour.setNight(night);
     }
     updateNight();
     const nightTimer = setInterval(updateNight, 60000);
@@ -1273,6 +1276,17 @@
       queue();
     }
     document.addEventListener("click", navigate);
+    // A user gesture always takes control from an anchor flight.
+    function interruptFlight() {
+      if (!flight && !pan) return;
+      flight = null;
+      pan = null;
+      velocity = 0;
+      last = -1;
+      queue();
+    }
+    addEventListener("wheel", interruptFlight, { passive: true });
+    addEventListener("touchstart", interruptFlight, { passive: true });
 
     function glide() {
       const { from, position, zoom, shift, phase, across } = flight;
@@ -1682,6 +1696,8 @@
       releasePage();
       restoreDemos();
       document.removeEventListener("click", navigate);
+      removeEventListener("wheel", interruptFlight);
+      removeEventListener("touchstart", interruptFlight);
       notes.remove();
       skip.remove();
       document.getElementById("board")?.remove();
