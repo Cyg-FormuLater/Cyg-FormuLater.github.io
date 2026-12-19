@@ -3724,3 +3724,9 @@ details p {
   filter: var(--frost, none);
 }
 .live .desk { background: #ffdab9; }
+
+@media (max-width: 880px) {
+  html, body { overscroll-behavior-y: none; }
+  #top.live, #top.live .desk { overscroll-behavior: contain; }
+  .desk.scene-moving .book-demo .chart-grid { visibility: hidden; }
+}

@@ -1229,11 +1229,11 @@
     for (const type of ["wheel", "pointerdown", "keydown"])
       addEventListener(type, cancelPan, { passive: true });
     const boardMark = stop("board", boardAt + 3.86);
-    const swipeStops = [0, 1.2, ...tourMarks.map(el => parseFloat(el.style.top) / 100),
-      flashAt + 0.24, bookAt + 0.18, bookAt + 1.35, boardAt + 1.2,
-      boardAt + 3.86, ...["features", "faq", "library", "contact"]
-        .map(id => parseFloat(document.getElementById(id).style.top) / 100)]
-      .sort((a, b) => a - b);
+    // One gesture completes one chapter, including the camera path between chapters.
+    const swipeStops = [0, 1.92, ...tourMarks.map(el => parseFloat(el.style.top) / 100),
+      flashAt + 0.24, bookAt + 0.18,
+      ...["features", "faq", "library", "contact"]
+        .map(id => parseFloat(document.getElementById(id).style.top) / 100)];
 
     let flight = null;
     const angles = () => {
@@ -1294,23 +1294,36 @@
     addEventListener("touchstart", interruptFlight, { passive: true });
     // On narrow screens one gesture advances one scene stop. This prevents
     // momentum and large wheel deltas from skipping the phone, solver or papers.
-    let gestureStart = null, lastStep = 0;
+    let gestureStart = null, sceneMotion = 0;
     const freeScroll = target => target.closest(
-      ".book-demo, .paper-demo, .phone-details, .site-header, .skip-desk, input, button, a, details");
+      ".site-header, input, button, a, details, .chart-card");
     function stepScene(direction) {
-      if (!mobile || !direction || !root.classList.contains("live")) return;
-      const now = performance.now();
-      if (now - lastStep < 430) return;
-      lastStep = now;
+      if (!mobile || !direction || sceneMotion || !root.classList.contains("live")) return;
       interruptFlight();
-      const position = (scrollY - (root.getBoundingClientRect().top + scrollY)) / unit();
+      const origin = root.getBoundingClientRect().top + scrollY;
+      const position = (scrollY - origin) / unit();
       const next = direction > 0
         ? swipeStops.find(stop => stop > position + 0.12)
         : swipeStops.findLast(stop => stop < position - 0.12);
-      if (next !== undefined) scrollTo({
-        top: root.getBoundingClientRect().top + scrollY + next * unit(),
-        behavior: "instant",
-      });
+      if (next === undefined) return;
+      const from = scrollY, to = origin + next * unit();
+      const span = Math.abs(next - position);
+      const duration = span > 5 ? 2600 : span > 2 ? 1750 : span > 0.8 ? 1050 : 540;
+      const start = performance.now();
+      stage.classList.add("scene-moving");
+      function advance(now) {
+        const t = Math.min(1, (now - start) / duration);
+        const eased = t * t * (3 - 2 * t);
+        scrollTo({ top: from + (to - from) * eased, behavior: "instant" });
+        if (t < 1) sceneMotion = requestAnimationFrame(advance);
+        else {
+          sceneMotion = 0;
+          stage.classList.remove("scene-moving");
+          last = -1;
+          queue();
+        }
+      }
+      sceneMotion = requestAnimationFrame(advance);
     }
     function onSceneWheel(event) {
       if (!mobile || freeScroll(event.target) ||
@@ -1747,6 +1760,8 @@
       document.removeEventListener("click", navigate);
       removeEventListener("wheel", interruptFlight);
       removeEventListener("touchstart", interruptFlight);
+      cancelAnimationFrame(sceneMotion);
+      stage.classList.remove("scene-moving");
       removeEventListener("wheel", onSceneWheel);
       removeEventListener("touchstart", onSceneTouchStart);
       removeEventListener("touchmove", onSceneTouchMove);
