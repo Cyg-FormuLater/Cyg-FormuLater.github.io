@@ -4,7 +4,6 @@
   const year = document.getElementById('year');
   if (year) year.textContent = String(new Date().getFullYear());
 
-  /* ---------- mobile navigation ---------- */
   const menuToggle = document.getElementById('menuToggle');
   const nav = document.getElementById('primaryNav');
   const closeNav = () => {
@@ -20,13 +19,13 @@
       menuToggle.setAttribute('aria-label', open ? 'Open navigation' : 'Close navigation');
       nav.classList.toggle('is-open', !open);
     });
-    nav.querySelectorAll('a').forEach((link) => link.addEventListener('click', closeNav));
+    document.querySelector('.site-header .brand')?.addEventListener('click', closeNav);
+    nav.addEventListener('click', event => { if (event.target.closest('a')) closeNav(); });
     document.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') closeNav();
     });
   }
 
-  /* ---------- scroll reveal ---------- */
   const revealItems = document.querySelectorAll('.reveal');
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if ('IntersectionObserver' in window && !reducedMotion) {
@@ -43,21 +42,17 @@
     revealItems.forEach((item) => item.classList.add('is-visible'));
   }
 
-  /* ---------- beam solver ----------
-     Fixed 6 m simply supported beam, P = 12 kN at midspan, EI = 16 000 kN·m².
-     Signs as in the app: sagging moment +, counter-clockwise slope +, downward deflection +. */
   const probeSlider = document.getElementById('probeSlider');
   if (probeSlider) {
-    const P = 12;          // kN
-    const L = 6;           // m
-    const EI = 16000;      // kN·m²
+    const P = 12;
+    const L = 6;
+    const EI = 16000;
     const HALF = L / 2;
-    const X0 = 24, X1 = 300, ZERO = 72, AMP = 44;  // chart geometry (viewBox 320 x 150)
-    const BEAM_X0 = 90, BEAM_X1 = 630;             // beam bar in the sketch
+    const X0 = 24, X1 = 300, ZERO = 72, AMP = 44;
+    const BEAM_X0 = 90, BEAM_X1 = 630;
     const SVG_NS = 'http://www.w3.org/2000/svg';
     const MINUS = '\u2212';
 
-    /* Closed-form results (left half, mirrored on the right). */
     const shearAt = (x, side) => {
       if (x < HALF) return P / 2;
       if (x > HALF) return -P / 2;
@@ -67,11 +62,11 @@
     const slopeAt = (x) => {
       const u = Math.min(x, L - x);
       const t = (P * (L * L - 4 * u * u)) / (16 * EI);
-      return x <= HALF ? -t : t;   // counter-clockwise: negative at A, positive at B
+      return x <= HALF ? -t : t;
     };
     const deflectionAt = (x) => {
       const u = Math.min(x, L - x);
-      return ((P * u * (3 * L * L - 4 * u * u)) / (48 * EI)) * 1000;   // mm, downward
+      return ((P * u * (3 * L * L - 4 * u * u)) / (48 * EI)) * 1000;
     };
 
     const peaks = {
@@ -94,7 +89,6 @@
       return node;
     };
 
-    /* up: positive values are drawn above the zero line. */
     const charts = [
       { key: 'q-shear', card: 'shear', value: shearAt, peak: peaks.shear, up: true, unit: 'kN', show: signed },
       { key: 'q-moment', card: 'moment', value: momentAt, peak: peaks.moment, up: true, unit: 'kN·m', show: signed },
@@ -113,7 +107,6 @@
     const chartOf = (card) => charts.find((chart) => chart.card === card);
     const px = (x) => X0 + (x / L) * (X1 - X0);
 
-    /* Draw the diagrams once; only the cursor moves. */
     const addLayer = (chart, nodes) => {
       nodes.forEach((node) => chart.svg.insertBefore(node, chart.cursor));
     };
@@ -158,7 +151,6 @@
       make('path', { class: 'line-deflection', d: 'M' + deflPoints.join(' L') }),
     ]);
 
-    /* Key stations, like the summary table in the app. */
     const stations = [
       { x: 0, tag: 'Support A' },
       { x: HALF, side: 'left', tag: 'Load P, just left' },
@@ -204,7 +196,6 @@
 
     const setProbe = (rawX, which, pointer) => {
       let x = clamp(rawX, 0, L);
-      // A touch or drag close to midspan lands on the jump, as in the app.
       if (pointer && Math.abs(x - HALF) / L <= 0.012) x = HALF;
       position = x;
       const atJump = x === HALF;
@@ -259,12 +250,13 @@
     });
     sideButtons.forEach((button) => button.addEventListener('click', () => setProbe(HALF, button.dataset.side, false)));
 
-    /* Touch or drag on a diagram to probe it. Vertical swipes still scroll. */
     charts.forEach((chart) => {
       const move = (event) => {
         const box = chart.svg.getBoundingClientRect();
         if (!box.width) return;
-        const sx = ((event.clientX - box.left) / box.width) * 320;
+        const matrix = chart.svg.getScreenCTM();
+        if (!matrix) return;
+        const sx = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse()).x;
         setProbe(((sx - X0) / (X1 - X0)) * L, 'right', true);
       };
       chart.svg.addEventListener('pointerdown', (event) => {
@@ -277,13 +269,9 @@
       });
     });
 
-    // The app opens on the peak, which is midspan here.
     setProbe(HALF, 'right', false);
   }
 
-  /* ---------- flashcards ----------
-     Same behavior as the app: tap to flip, drag or swipe to change card,
-     star with a pop and ring. */
   const flashCard = document.getElementById('flashCard');
   if (flashCard) {
     const RADICAL = '<svg class="rd" viewBox="0 0 10 20" preserveAspectRatio="none" aria-hidden="true"><path d="M.6 12.2 2.6 10.8 5 17.6 9.6 .9"/></svg>';
@@ -358,7 +346,27 @@
     };
 
     const dismissHint = () => { if (hint) hint.classList.add('fade'); };
+    const underneath = document.createElement('div');
+    underneath.className = 'face queued-card';
+    underneath.setAttribute('aria-hidden','true');
+    underneath.innerHTML = '<span class="card-star">' + STAR + '</span><span class="name"></span>';
+    scene.prepend(underneath);
+    let queued;
+    function prepare(step) {
+      queued = (index + step + deck.length) % deck.length;
+      underneath.querySelector('.name').textContent = deck[queued].name;
+      underneath.querySelector('.card-star').classList.toggle('on', starred.has(queued));
+    }
     const flip = () => {
+      if (busy) return;
+      prepare(1);
+      if (!reduce) {
+        drag.animate([
+          { transform:'translateZ(0)' },
+          { transform:'translateZ(84px) rotateX(8deg) rotateZ(-3deg)', offset:.48 },
+          { transform:'translateZ(0)' }
+        ], { duration:680, easing:'cubic-bezier(.36,0,.24,1)' });
+      }
       flashCard.classList.toggle('flip');
       dismissHint();
     };
@@ -376,28 +384,37 @@
       void flashCard.offsetWidth;
       flashCard.style.transition = '';
       paintStar(false);
+      prepare(1);
     };
 
-    /* The old card flies off, the next one slides in from the other side. */
-    const go = (step) => {
+    const go = async (step) => {
       if (busy) return;
       busy = true;
       dismissHint();
-      const duration = reduce ? 0 : 190;
-      drag.style.transition = 'transform ' + duration + 'ms cubic-bezier(.4,0,1,1)';
-      drag.style.transform = 'translateX(' + (-step * 110) + '%) rotate(' + (-step * 5) + 'deg)';
-      setTimeout(() => {
-        index = (index + step + deck.length) % deck.length;
-        show();
-        drag.style.transition = 'none';
-        drag.style.transform = 'translateX(' + (step * 110) + '%)';
-        void drag.offsetWidth;
-        drag.style.transition = duration ? 'transform .3s cubic-bezier(.2,.8,.2,1)' : 'none';
-        drag.style.transform = '';
-        busy = false;
-      }, duration);
+      prepare(step);
+      const nextIndex = queued;
+      if (!reduce) {
+        const timing = { duration:360, easing:'cubic-bezier(.32,0,.23,1)', fill:'forwards' };
+        const fly = drag.animate([
+          { transform:drag.style.transform || 'none', opacity:1 },
+          { transform:'translate3d(' + (-step*118) + '%, -9%, 58px) rotate(' + (-step*12) + 'deg)', opacity:0 }
+        ], timing);
+        const rise = underneath.animate([
+          { transform:'translateY(9px) scale(.974)' },
+          { transform:'translateY(0) scale(1)' }
+        ], timing);
+        await fly.finished;
+        fly.cancel();
+        rise.cancel();
+      }
+      index = nextIndex;
+      drag.style.transition = 'none';
+      drag.style.transform = '';
+      show();
+      busy = false;
     };
 
+    scene.addEventListener('deck-control',event=>event.detail===0?flip():go(event.detail));
     let startX = 0;
     let dx = 0;
     let down = false;
@@ -422,6 +439,8 @@
       history.push([now, event.clientX]);
       while (history.length > 2 && now - history[0][0] > 100) history.shift();
       if (moved) {
+        const step = dx < 0 ? 1 : -1;
+        if (queued !== (index + step + deck.length) % deck.length) prepare(step);
         drag.classList.add('is-dragging');
         drag.style.transform = 'translateX(' + dx + 'px) rotate(' + (dx / 30) + 'deg)';
       }
@@ -438,7 +457,7 @@
       const last = history[history.length - 1];
       const velocity = last[0] > first[0] ? (last[1] - first[1]) / (last[0] - first[0]) : 0;
       const flick = Math.abs(velocity) > 0.5 && Math.abs(dx) > 18 && (velocity < 0) === (dx < 0);
-      if (Math.abs(dx) > 90 || flick) {
+      if (event.type !== 'pointercancel' && (Math.abs(dx) > 90 || flick)) {
         go(dx < 0 ? 1 : -1);
       } else {
         drag.style.transition = 'transform .3s cubic-bezier(.2,.8,.2,1)';
@@ -474,7 +493,6 @@
     show();
   }
 
-  /* ---------- scroll tour ---------- */
   const tourPhone = document.getElementById('tourPhone');
   const tourSteps = Array.from(document.querySelectorAll('.tour-step'));
   if (tourPhone && tourSteps.length) {
@@ -510,7 +528,6 @@
       tourSteps.forEach((item, i) => item.classList.toggle('is-active', i === index));
       shots.forEach((shot, i) => shot.classList.toggle('is-active', i === index));
 
-      /* Negative tilt faces left, positive faces right; the note follows. */
       const tilt = Number(step.dataset.tilt || -14);
       const faceLeft = !reducedMotion && tilt < 0;
       const shown = faceLeft ? captions.left : captions.right;
@@ -529,7 +546,6 @@
 
     const stacked = window.matchMedia('(max-width: 880px)');
 
-    /* The step nearest the reading line drives the phone. */
     const readingLine = () => {
       if (!stacked.matches) return window.innerHeight / 2;
       const box = (tourStage || tourPhone).getBoundingClientRect();
@@ -537,7 +553,6 @@
       return (bottom + window.innerHeight) / 2;
     };
 
-    /* Timer, not requestAnimationFrame, so hidden tabs keep syncing. */
     let pending = 0;
     const syncTour = () => {
       const line = readingLine();
@@ -561,7 +576,6 @@
     window.addEventListener('scroll', queueTour, { passive: true });
     window.addEventListener('resize', queueTour);
 
-    /* Re-measure after load, fonts and layout changes. */
     window.addEventListener('load', queueTour);
     window.addEventListener('pageshow', queueTour);
     syncTour();
@@ -577,7 +591,6 @@
     }
     document.addEventListener('visibilitychange', queueTour);
 
-    /* Stacked layout: blocks animate in and the phones drift with scroll. */
     const stackedList = document.getElementById('tourSteps');
     if (stackedList && 'IntersectionObserver' in window) {
       stackedList.classList.add('tour-anim');
@@ -611,3 +624,28 @@
     }
   }
 })();
+const desk = document.querySelector('.desk');
+if (desk && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+
+  const motto=document.querySelector('.motto h2');
+  motto.innerHTML=motto.innerHTML.replace(/<br>|[^ <]+/g,w=>w==='<br>'?w:'<span>'+w+'</span>');
+  const words=motto.querySelectorAll('span');
+  let pending=false,lit=-1;
+  function paintWords(){
+    const progress=(innerHeight*.88-motto.getBoundingClientRect().top)/(innerHeight*.38);
+    const next=Math.max(0,Math.min(words.length,Math.ceil(progress*words.length)));
+    if(next!==lit){
+      const from=lit<0?0:Math.min(lit,next),to=lit<0?words.length:Math.max(lit,next);
+      for(let i=from;i<to;i++)words[i].style.opacity=i<next?'1':'.3';
+      lit=next;
+    }
+    pending=false;
+  }
+  function scheduleWords(){
+    if(!pending)requestAnimationFrame(paintWords);
+    pending=true;
+  }
+  addEventListener('scroll',scheduleWords,{passive:true});
+  addEventListener('resize',scheduleWords);
+  paintWords();
+}
