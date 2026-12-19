@@ -1,18 +1,20 @@
 (() => {
+  if (document.documentElement.classList.contains("view-2d")) return;
   const root = document.querySelector("#top"),
     stage = root.querySelector(".desk"),
     copy = stage.querySelector(".intro");
   const still = matchMedia("(prefers-reduced-motion: reduce)");
-  if (still.matches) return;
+  if (still.matches) return document.documentElement.classList.remove("scene-loading");
+  const constrained = lowPowerDevice;
   const canvas = document.createElement("canvas");
   canvas.setAttribute("aria-hidden", "true");
   const gl = canvas.getContext("webgl2", {
-    antialias: true,
+    antialias: !constrained,
     alpha: false,
     powerPreference: "high-performance",
     preserveDrawingBuffer: true,
   });
-  if (!gl) return;
+  if (!gl) return document.documentElement.classList.remove("scene-loading");
   let loading = 2;
   const loaded = () => {
     if (--loading === 0 && !still.matches) build(window.DeskEngine);
@@ -28,9 +30,9 @@
     const renderer = new T.WebGLRenderer({
       canvas,
       context: gl,
-      antialias: true,
+      antialias: !constrained,
     });
-    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.enabled = !constrained;
     renderer.shadowMap.type = T.PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
@@ -55,20 +57,20 @@
       return m;
     }
     const box = (p, c, x, y, z, w, h, d, r = 0.04) =>
-      mesh(p, new T.RoundedBoxGeometry(w, h, d, 3, r), c, x, y, z);
-    const sphere = new T.SphereGeometry(1, 36, 24);
+      mesh(p, new T.RoundedBoxGeometry(w, h, d, constrained ? 1 : 3, r), c, x, y, z);
+    const sphere = new T.SphereGeometry(1, constrained ? 16 : 36, constrained ? 12 : 24);
     function ball(p, c, x, y, z, a, b = a, d = a) {
       const m = mesh(p, sphere, c, x, y, z);
       m.scale.set(a, b, d);
       return m;
     }
     const cyl = (p, c, x, y, z, r, h, base = r) =>
-      mesh(p, new T.CylinderGeometry(r, base, h, 48), c, x, y, z);
+      mesh(p, new T.CylinderGeometry(r, base, h, constrained ? 20 : 48), c, x, y, z);
     const ring = (p, c, x, y, z, r, t) =>
-      mesh(p, new T.TorusGeometry(r, t, 12, 48), c, x, y, z);
+      mesh(p, new T.TorusGeometry(r, t, constrained ? 6 : 12, constrained ? 24 : 48), c, x, y, z);
     function line(p, c, r, ...points) {
       const path = new T.CatmullRomCurve3(points.map((a) => new V(...a)));
-      return mesh(p, new T.TubeGeometry(path, 32, r, 10), c, 0, 0, 0);
+      return mesh(p, new T.TubeGeometry(path, constrained ? 16 : 32, r, constrained ? 6 : 10), c, 0, 0, 0);
     }
     function paint(draw, w = 1024, h = 512) {
       const bitmap = document.createElement("canvas");
@@ -78,7 +80,7 @@
       draw(ctx, w, h);
       const map = new T.CanvasTexture(bitmap);
       map.colorSpace = T.SRGBColorSpace;
-      map.anisotropy = 4;
+      map.anisotropy = constrained ? 1 : 4;
       return map;
     }
     function label(p, x, y, z, w, h, draw) {
@@ -134,9 +136,7 @@
       near: 0.1,
       far: 30,
     });
-    const constrained = navigator.deviceMemory <= 4 || navigator.hardwareConcurrency <= 4;
-    const shadowSize = constrained ? 768 : 1536;
-    sun.shadow.mapSize.set(shadowSize, shadowSize);
+    sun.shadow.mapSize.set(1536, 1536);
     sun.shadow.normalBias = 0.009;
     sun.shadow.radius = 15;
     scene.add(new T.HemisphereLight(0xfff4ed, 0xffb18e, 1.62));
@@ -696,74 +696,12 @@
       c.fillStyle = g;
       c.fillRect(0, 0, 512, 512);
     });
-    const pages = [
-      [
-        "Homescreen",
-        "Your study desk",
-        "Open Play to practice, browse your library or head straight to the solvers.",
-      ],
-      [
-        "Library",
-        "Your local library",
-        "Keep formulas, problems, shapes, calculator guides, beams and notes on your device. No account required.",
-      ],
-      [
-        "Formula Library 1",
-        "Find a formula",
-        "Search the included formulas or browse your own collections by subject.",
-      ],
-      [
-        "Formula Library 2",
-        "Organize by topic",
-        "Group related equations in folders. Back up and restore your library with a JSON file.",
-      ],
-
-      [
-        "Formula Builder",
-        "Build your formulas",
-        "Build your own formulas and save them to review later.",
-      ],
-      [
-        "Flashcard",
-        "Practice recall",
-        "Try the formula from memory. Flip the card to check your answer. Star the formulas you use most.",
-      ],
-      [
-        "Memorization",
-        "Fill in the blanks",
-        "Try another way to practice recall. Complete the formula by filling in the missing symbols.",
-      ],
-      [
-        "Cal tech builder",
-        "Calculator guides",
-        "Save your calculator key sequences so you never forget a step.",
-      ],
-      [
-        "Notes Builder",
-        "Canvas notes",
-        "Build your own notes by dragging and dropping text, formulas, diagrams and calculator steps onto the canvas.",
-      ],
-      [
-        "Shape Builder",
-        "Draw a diagram",
-        "Construct shapes and label angles directly in your workspace.",
-      ],
-      [
-        "Beam Builder",
-        "Build a beam",
-        "Build a beam with supports and loads, then add it to your notes or problems.",
-      ],
-      [
-        "Beam solver",
-        "Read the diagrams",
-        "Solve a beam and use the diagrams to understand shear force, bending moment, slope and deflection.",
-      ],
-      [
-        "Exports 1",
-        "Export and share",
-        "Share formulas, notes, canvases, key sequences, problems, solutions and beam results as PDF or PNG files.",
-      ],
-    ];
+    // The flat tour is also the source of the interactive tour's copy.
+    const pages = Array.from(document.querySelectorAll("#tourSteps .tour-step"), step => [
+      step.dataset.page,
+      step.querySelector("h3").textContent,
+      step.querySelector("p:last-child").textContent,
+    ]);
     const stand = group(scene, 2.65, 0, 1.63);
     contact(stand, 0, 0.008, 0, 1.54, 1.05);
     box(stand, enamel, 0, 0.07, 0, 1.46, 0.14, 1.02, 0.07);
@@ -798,9 +736,10 @@
     try {
       await Promise.all(images.map((image) => image.decode()));
     } catch {
+      document.documentElement.classList.remove("scene-loading");
       return renderer.dispose();
     }
-    if (still.matches) return renderer.dispose();
+    if (still.matches) { document.documentElement.classList.remove("scene-loading"); return renderer.dispose(); }
     const notes = document.createElement("aside");
     notes.className = "phone-details";
     notes.innerHTML =
@@ -831,20 +770,96 @@
     const tableHome = document.createElement("button");
     tableHome.type = "button";
     tableHome.className = "key-stations-open";
-    tableHome.textContent = "Key stations ↗";
-    const keyDialog = document.createElement("dialog");
-    keyDialog.className = "key-stations-page";
-    keyDialog.innerHTML = '<header><h2>Key stations</h2><button type="button" class="key-stations-close">Close ×</button></header>';
-    keyDialog.append(table);
-    stage.append(keyDialog);
-    tableHome.onclick = () => keyDialog.showModal();
-    keyDialog.querySelector(".key-stations-close").onclick = () => keyDialog.close();
+    tableHome.textContent = "Turn to key stations →";
+    const pageBack = document.createElement("button");
+    pageBack.type = "button";
+    pageBack.className = "key-stations-back";
+    pageBack.textContent = "← Back to diagrams";
+    const chartFace = document.createElement("div");
+    chartFace.className = "book-page-face book-page-front";
+    chartFace.append(grid, tableHome);
+    grid.querySelectorAll("svg.chart").forEach(svg => svg.setAttribute("preserveAspectRatio", "none"));
+    const stationsFace = document.createElement("div");
+    stationsFace.className = "book-page-face book-page-back";
+    stationsFace.append(pageBack, table);
+    const turningLeaf = document.createElement("div");
+    turningLeaf.className = "book-turn-leaf";
+    const leafReverse = document.createElement("div");
+    leafReverse.className = "book-page-face book-page-reverse";
+    leafReverse.setAttribute("aria-hidden", "true");
+    turningLeaf.append(chartFace, leafReverse);
     const left = document.createElement("div"),
       right = document.createElement("div");
     left.className = "solver-page";
     right.className = "solver-page";
     left.append(...lab.children);
-    right.append(grid, tableHome);
+    right.append(stationsFace, turningLeaf);
+    // Roll the free edge back over the print. The fold follows it across
+    // the binding, then flattens onto the facing page. Units are page %.
+    const faceFrames = [], curlFrames = [], shadeFrames = [];
+    for (let i = 0; i <= 48; i++) {
+      const t = i / 48;
+      const lift = Math.sin(Math.PI * t);
+      const edge = 100 * Math.cos(Math.PI * t);
+      const fold = 100 * Math.max(0, Math.cos(Math.PI * t * .72));
+      const width = Math.max(.001, fold - edge);
+      const bow = 3.6 * lift;
+      const ridgeLift = bow * Math.min(1, fold / 24);
+      const top = [], bottom = [], rim = [], crease = [];
+      for (let j = 0; j <= 16; j++) {
+        const u = j / 16;
+        const arc = Math.sin(Math.PI * u);
+        // Both surfaces meet along the same curved ridge.
+        const ridge = ridgeLift * (1.4 * arc - .85 * u);
+        const x = 100 + ridge;
+        rim.push(x + "% " + (100 * u - ridgeLift) + "%");
+        crease.unshift((bow * (.55 * arc - 1.3 * u)) + "% " + (100 * u - 1.6 * bow) + "%");
+        const y = -bow * (1.6 * (1 - u) + 1.1 * arc) - ridgeLift * u;
+        top.push(100 * u + "% " + y + "%");
+        bottom.unshift((100 * u - 1.3 * bow * (1 - u) - .85 * ridgeLift * u) + "% " + (100 + y + 1.6 * bow * arc) + "%");
+      }
+      // Only foreshorten the visible print slightly. The remainder is
+      // hidden inside the roll instead of squeezing into the binding.
+      const scale = .82 + .18 * fold / 100;
+      const cut = Math.max(0, edge + .18 * width) / scale;
+      const lowerCut = Math.max(0, edge + .1 * width) / scale;
+      faceFrames.push({
+        transform: "scaleX(" + scale + ") skewY(" + (-3.8 * lift * scale) + "deg)",
+        clipPath: "polygon(0 0," + cut + "% 0," + lowerCut + "% " + (100 - 1.6 * bow) + "%,0 100%)",
+      });
+      curlFrames.push({
+        transform: "translateX(" + edge + "%) scaleX(" + width / 100 + ")",
+        clipPath: "polygon(" + top.concat(rim, bottom, crease).join(",") + ")",
+        // Let the existing left-page print show through as the paper lands.
+        opacity: Math.min(1, (1 - t) * 6),
+      });
+      shadeFrames.push({ transform: "translateX(" + fold + "%)", opacity: lift });
+    }
+    const pageShade = document.createElement("div");
+    pageShade.className = "paper-shadow";
+    turningLeaf.append(pageShade);
+    let turning = false;
+    async function turnPage(open) {
+      if (turning) return;
+      turning = true;
+      turningLeaf.inert = stationsFace.inert = true;
+      right.classList.add("turning");
+      const timing = { duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 820, easing: "cubic-bezier(.32,.08,.55,1)",
+        direction: open ? "normal" : "reverse", fill: "both" };
+      const motion = [chartFace.animate(faceFrames, timing),
+        leafReverse.animate(curlFrames, timing), pageShade.animate(shadeFrames, timing)];
+      await Promise.allSettled(motion.map(animation => animation.finished));
+      right.classList.toggle("show-stations", open);
+      right.classList.remove("turning");
+      motion.forEach(animation => animation.cancel());
+      turningLeaf.inert = open;
+      stationsFace.inert = !open;
+      turning = false;
+      if (!bookView.inert) (open ? pageBack : tableHome).focus({ preventScroll: true });
+    }
+    stationsFace.inert = true;
+    tableHome.onclick = () => turnPage(true);
+    pageBack.onclick = () => turnPage(false);
     lab.append(left, right);
     lab.classList.add("is-visible");
     const cardView = document.createElement("div");
@@ -915,10 +930,6 @@
       stop("tour-" + String(index + 1).padStart(2, "0"), tourStart + index * step));
     const flashMark = stop("flashcards", flashAt + 0.24),
       bookMark = stop("beam", bookAt + 0.18);
-    const beamLink = document.createElement("a");
-    beamLink.href = "#beam";
-    beamLink.textContent = "Beam solver";
-    document.querySelector('a[href="#flashcards"]').after(beamLink);
     const pageNav = document.createElement("div");
     pageNav.className = "desk-links";
     pageNav.innerHTML =
@@ -959,9 +970,9 @@
     function restoreDemos() {
       wallTour.restore();
       guide.remove();
-      keyDialog.close();
+      right.classList.remove("show-stations");
+      grid.querySelectorAll("svg.chart").forEach(svg => svg.removeAttribute("preserveAspectRatio"));
       lab.append(...left.children, grid, table);
-      keyDialog.remove();
       left.remove();
       right.remove();
       lab.style.width = "";
@@ -976,7 +987,6 @@
         ...tourMarks,
         flashMark,
         bookMark,
-        beamLink,
         pageNav,
       ])
         el.remove();
@@ -1092,7 +1102,7 @@
       ctx.restore();
       surface.needsUpdate = true;
     }
-    const dust = Array.from({ length: constrained ? 12 : 24 }, () => {
+    const dust = Array.from({ length: constrained ? 0 : 24 }, () => {
       const mat = new T.MeshBasicMaterial({
         color: 0xfff8ce,
         transparent: true,
@@ -1109,14 +1119,16 @@
       };
     });
 
-    const tip = document.createElement("a");
-    tip.href = document.querySelector('a[href^="https://ko-fi.com/"]').href;
-    tip.className = "tip-jar";
-    tip.title = "Support FormuLater on Ko-fi";
-    tip.setAttribute("aria-label", tip.title);
+    const tip = stage.querySelector(".desk-art .tip-jar").cloneNode(false);
     tip.hidden = true;
     stage.append(tip);
     const jarCenter = new V();
+    // Sample both rims once in local space, then project them with the camera.
+    const rims = Array.from({ length: 32 }, (_, i) => {
+      const angle = i * pi / 8;
+      return new V(.46 * Math.cos(angle), i < 16 ? 0 : 1, .46 * Math.sin(angle));
+    });
+    const rimPoint = new V();
     // Composite the original page pixels independently of WebGL's adaptive resolution.
     let pagePixels = surface.image;
     pagePixels.className = "phone-pixels";
@@ -1125,7 +1137,7 @@
     stage.prepend(canvas, pagePixels);
     const touch = matchMedia("(pointer: coarse)");
     root.classList.add("live");
-    document.documentElement.classList.remove("scene-loading");
+    document.documentElement.classList.toggle("light-rendering", constrained);
     function updateNight() {
       const hour = new Date().getHours();
       const night = hour >= 18 || hour < 6;
@@ -1143,15 +1155,26 @@
       portrait,
       offset,
       aspect;
-    let quality = 1,
+    let motionQuality = constrained ? .72 : 1;
+    let quality = motionQuality,
       sized = "",
       viewW = 0,
       viewH = 0;
-    function applySize() {
-      renderer.setPixelRatio(
-        Math.min(devicePixelRatio, 2, Math.sqrt((constrained ? 1250000 : 3200000) / (viewW * viewH))) * quality,
-      );
-      renderer.setSize(viewW, viewH, false);
+    function applySize(settled = false) {
+      // Resize only the drawing buffer. CSS and the interactive overlays
+      // stay in viewport coordinates, even during a low-resolution pass.
+      // Supersample still frames to smooth silhouettes even when the
+      // low-power WebGL context has no multisample antialiasing.
+      const pixels = viewW * viewH;
+      const motionRatio = Math.min(devicePixelRatio, constrained ? 1.25 : 2,
+        Math.sqrt((constrained ? 650000 : 3200000) / pixels)) * motionQuality;
+      const stillRatio = Math.min(Math.max(devicePixelRatio, 1.5),
+        Math.sqrt((constrained ? 3200000 : 8300000) / pixels));
+      const ratio = settled ? stillRatio : motionRatio;
+      const width = Math.max(1, Math.round(viewW * ratio));
+      const height = Math.max(1, Math.round(viewH * ratio));
+      if (canvas.width !== width || canvas.height !== height)
+        renderer.setSize(width, height, false);
     }
     function resize() {
       const w = stage.clientWidth,
@@ -1163,6 +1186,7 @@
       viewH = h;
       portrait = w <= 880 && h > 510;
       aspect = w / h;
+      quality = motionQuality;
       applySize();
       camera.aspect = aspect;
       const distance = portrait
@@ -1278,7 +1302,7 @@
         open: hinge.rotation.z / pi,
         card: card.rotation.y, scale: volume.scale.z,
         start: performance.now(), phase: 0, across,
-        duration: across ? 3300 : dest === flashMark ? 2200 : 1850,
+        duration: constrained ? (across ? 1100 : 750) : across ? 3300 : dest === flashMark ? 2200 : 1850,
       };
       pan = null;
       velocity = 0;
@@ -1318,7 +1342,8 @@
       if (next === undefined) return;
       const from = scrollY, to = origin + next * unit();
       const span = Math.abs(next - position);
-      const duration = span > 5 ? 4300 : span > 2 ? 2000 : span > 0.8 ? 1050 : 540;
+      const duration = constrained ? Math.min(950, 400 + span * 150) :
+        span > 5 ? 4300 : span > 2 ? 2000 : span > 0.8 ? 1050 : 540;
       const start = performance.now();
       stage.classList.add("scene-moving");
       function advance(now) {
@@ -1464,7 +1489,7 @@
       const timeChanged = inRoom && wallTour.refreshClock();
       const roomDistance = pan ? 1.18 + 2.68 * pan.phase : t * length - boardAt;
       const depart = pan ? smooth(pan.phase / 0.34) : 0;
-      const breeze = wallTour.animate(time, roomDistance);
+      const breeze = !constrained && wallTour.animate(time, roomDistance);
       if (breeze && !frame) {
         clearTimeout(idle);
         idle = setTimeout(queue, 36);
@@ -1596,7 +1621,7 @@
 
       halo.quaternion.copy(camera.quaternion);
       const clock = time * 0.001;
-      if (approach < 1 && !frame) idle = setTimeout(queue, 55);
+      if (dust.length && approach < 1 && !frame) idle = setTimeout(queue, 55);
       for (const { speck, x, y, z, phase } of dust) {
         speck.visible = approach < 1;
         speck.position.set(
@@ -1627,10 +1652,18 @@
         Math.abs(point.x) > 1 || Math.abs(point.y) > 1 ||
         (approach >= 1 && roomDistance <= 0);
       if (!tip.hidden) {
-        const size = Math.max(44, h * camera.projectionMatrix.elements[5] / (2 * depth));
-        tip.style.left = (1 + jarCenter.x) * 50 + "%";
-        tip.style.top = (1 - jarCenter.y) * 50 + "%";
-        tip.style.width = tip.style.height = size + "px";
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (const rim of rims) {
+          const p = rimPoint.copy(rim).add(jar.position).project(camera);
+          minX = Math.min(minX, p.x);
+          maxX = Math.max(maxX, p.x);
+          minY = Math.min(minY, p.y);
+          maxY = Math.max(maxY, p.y);
+        }
+        tip.style.left = (2 + minX + maxX) * 25 + "%";
+        tip.style.top = (2 - minY - maxY) * 25 + "%";
+        tip.style.width = (maxX - minX) * w / 2 + "px";
+        tip.style.height = (maxY - minY) * h / 2 + "px";
       }
       // Use the full-resolution PNG when it has finished decoding.
       if (pagePixels !== glass.map.image) {
@@ -1669,6 +1702,10 @@
 
       bookView.hidden = flight ? open <= 0.51 : !(unfolding || showBook || bookReady);
       bookView.classList.add("unfolding");
+      // The compact book projects a single sheet. Move the actual controls
+      // with the plots so their event listeners and probe value survive rotation.
+      if (single && left.parentNode !== chartFace) chartFace.prepend(left);
+      if (!single && left.parentNode !== lab) lab.prepend(left);
       bookView.classList.toggle("compact-book", single);
       bookView.classList.toggle("project-compact", single);
       if (!bookView.hidden && single) {
@@ -1719,50 +1756,63 @@
         (flight || approach < 1 || (distance >= endPhone && distance < boardAt + 1))
       )
         renderer.shadowMap.needsUpdate = true;
+      govern(time, changed);
       renderer.render(scene, camera);
-      govern(time);
+      if (document.documentElement.classList.contains("scene-loading"))
+        document.documentElement.classList.remove("scene-loading");
     }
-    let rendered = 0,
-      chained = false,
-      avg = 0,
-      count = 0;
-    function govern(time) {
-      const gap = time - rendered,
-        sample = chained && gap > 0 && gap < 250;
+    // Learn a motion budget across short gestures. Change size before
+    // drawing, so adapting never requires a second render in the same frame.
+    let chained = false, rendered = 0, samples = 0, total = 0, detailTimer, detailPending = false;
+    function govern(time, changed) {
+      const gap = time - rendered;
+      const continuous = chained;
+      chained = changed && !!(frame || sceneMotion);
       rendered = time;
-      chained = frame !== 0;
-      if (!sample) return;
-      avg = avg ? avg * 0.92 + gap * 0.08 : gap;
-      if (++count < 45 || avg < 36 || quality <= 0.6) return;
-      quality = Math.max(0.6, quality * 0.8);
-      scheduleDetail();
-      avg = count = 0;
-      applySize();
-      renderer.render(scene, camera);
-    }
-    // Adaptive downsampling is temporary. Repaint the settled scene at
-    // its normal resolution, even when the solver skips redundant frames.
-    let detailTimer;
-    function scheduleDetail() {
-      clearTimeout(detailTimer);
-      if (quality === 1) return;
-      detailTimer = setTimeout(() => {
-        quality = 1;
-        avg = count = 0;
+      if (detailPending) {
+        detailPending = false;
+        if (!changed) {
+          quality = null; // Stationary, independent of the learned motion scale.
+          applySize(true);
+        }
+      }
+      if (!changed) return;
+      if (continuous && gap >= 300) {
+        motionQuality = .5;
+        samples = total = 0;
+      } else if (gap > 0 && gap < 300) {
+        total += gap;
+        if (++samples >= 8) {
+          if (total / samples > 32)
+            motionQuality = Math.max(.5, motionQuality * .8);
+          samples = total = 0;
+        }
+      } else samples = total = 0;
+      if (quality !== motionQuality) {
+        quality = motionQuality;
         applySize();
-        previousBookReady = false;
-        textureChanged = true;
-        queue();
-      }, 450);
+      }
+      clearTimeout(detailTimer);
+      detailTimer = setTimeout(restoreDetail, 250);
+    }
+    function restoreDetail() {
+      if (frame || sceneMotion || flight || pan) {
+        detailTimer = setTimeout(restoreDetail, 250);
+        return;
+      }
+      detailPending = true;
+      previousBookReady = false;
+      textureChanged = true;
+      queue();
     }
     function onScroll() {
-      if (quality < 1) scheduleDetail();
       queue();
     }
     function queue() {
       if (!frame) frame = requestAnimationFrame(draw);
     }
     function fallback() {
+      document.documentElement.classList.remove("scene-loading");
       clearTimeout(detailTimer);
       clearInterval(nightTimer);
       cancelAnimationFrame(frame);
@@ -1791,6 +1841,7 @@
       removeEventListener("scroll", onScroll);
       removeEventListener("resize", onResize);
       root.classList.remove("live");
+      document.documentElement.classList.remove("light-rendering");
       tip.remove();
       pagePixels.remove();
       canvas.remove();
@@ -1818,13 +1869,13 @@
     document.addEventListener("visibilitychange", queue);
     resize();
     try {
-      scene.traverse((obj) => {
+      if (!constrained) scene.traverse((obj) => {
         for (const mat of [].concat(obj.material || []))
           if (mat.map) renderer.initTexture(mat.map);
       });
-      if (gl.getExtension("KHR_parallel_shader_compile"))
+      if (!constrained && gl.getExtension("KHR_parallel_shader_compile"))
         renderer.compileAsync(scene, camera).catch(() => {});
-      else renderer.compile(scene, camera);
+      else if (!constrained) renderer.compile(scene, camera);
     } catch {}
     const destination = document.getElementById(location.hash.slice(1));
     if (destination?.matches(".desk-stop,#phone-tour"))

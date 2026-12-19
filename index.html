@@ -23,31 +23,37 @@
     <link rel="icon" type="image/png" href="assets/icon-192.png" />
     <link rel="apple-touch-icon" href="assets/icon-192.png" />
     <script>
-      document.documentElement.classList.add("scene-loading");
-      setTimeout(() => document.documentElement.classList.remove("scene-loading"), 12000);
+      // Resolve the view before preloading any 3D assets.
+      const requestedView = new URLSearchParams(location.search).get("view");
+      const lowPowerDevice = navigator.deviceMemory <= 4 || navigator.hardwareConcurrency <= 4;
+      let view = requestedView === "2d" || requestedView === "3d" ? requestedView : null;
+      try {
+        const key = "formulater.view";
+        if (view) localStorage.setItem(key, view);
+        else view = localStorage.getItem(key);
+      } catch {
+        // Explicit view links still work when browser storage is blocked.
+      }
+      if (view === "2d" || (view !== "3d" && lowPowerDevice)) {
+        document.documentElement.classList.add("view-2d");
+      } else if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        document.documentElement.classList.add("scene-loading");
+        for (const file of ["engine.min.js", "phone-pages.js"]) {
+          const preload = document.createElement("link");
+          preload.rel = "preload";
+          preload.as = "script";
+          preload.href = "assets/" + file;
+          document.head.append(preload);
+        }
+        setTimeout(() => {
+          if (document.documentElement.classList.contains("scene-loading")) {
+            document.documentElement.classList.remove("scene-loading");
+            document.documentElement.classList.add("scene-fallback");
+          }
+        }, 20000);
+      }
     </script>
     <link rel="stylesheet" href="styles.css" />
-    <link
-      rel="preload"
-      href="assets/manrope.woff2"
-      as="font"
-      type="font/woff2"
-      crossorigin
-    />
-    <link
-      rel="preload"
-      href="assets/engine.min.js"
-      as="script"
-      fetchpriority="low"
-      media="(prefers-reduced-motion: no-preference)"
-    />
-    <link
-      rel="preload"
-      href="assets/phone-pages.js"
-      as="script"
-      fetchpriority="low"
-      media="(prefers-reduced-motion: no-preference)"
-    />
     <script src="script.js" defer></script>
     <script src="noticeboard.js" defer></script>
     <script src="desk.js" defer></script>
@@ -72,6 +78,8 @@
         <span class="brand-name">FormuLater</span>
       </a>
 
+      <a class="view-switch to-flat" href="?view=2d" aria-label="Switch to 2D">2D</a>
+      <a class="view-switch to-desk" href="?view=3d" aria-label="Switch to 3D">3D</a>
       <button
         class="menu-toggle"
         id="menuToggle"
@@ -86,7 +94,9 @@
       <nav class="primary-nav" id="primaryNav" aria-label="Main navigation">
         <a href="#features">Features</a>
         <a href="#tour">Inside the app</a>
-        <a href="#flashcards">Flashcards</a><a href="#faq">FAQ</a>
+        <a href="#flashcards">Flashcards</a>
+        <a href="#beam">Beam solver</a>
+        <a href="#faq">FAQ</a>
         <a
           class="nav-cta"
           href="https://play.google.com/store/apps/details?id=com.formulater.app"
@@ -94,18 +104,23 @@
           rel="noopener"
           >Get the app</a
         >
+        <a class="nav-support" href="https://ko-fi.com/cyg1903" target="_blank" rel="noopener">
+          Support the developer
+        </a>
       </nav>
     </header>
 
     <main id="main">
       <section id="top">
         <div class="desk">
-          <img
-            class="desk-art"
-            src="assets/desk-still.webp"
-            alt=""
-            fetchpriority="high"
-          />
+          <div class="desk-art">
+            <picture>
+              <source media="(max-width: 880px)" srcset="assets/desk-mobile.webp" />
+              <img src="assets/desk-still.webp" alt="" fetchpriority="high" />
+            </picture>
+            <a class="tip-jar" href="https://ko-fi.com/cyg1903" target="_blank"
+              rel="noopener" aria-label="Support FormuLater on Ko-fi" title="Support FormuLater on Ko-fi"></a>
+          </div>
           <div class="intro">
             <h1>Your study desk,<br />in your pocket.</h1>
             <p>
@@ -240,58 +255,19 @@
           <div class="tour-stage" id="tourStage" data-face="left">
             <div class="tour-phone" id="tourPhone" aria-hidden="true">
               <div class="tour-screen">
-                <img
-                  class="tour-shot is-active"
-                  src="assets/screens/library-1.png"
-                  alt=""
-                  width="541"
-                  height="1213"
-                />
-                <img
-                  class="tour-shot"
-                  src="assets/screens/flashcard.png"
-                  alt=""
-                  width="541"
-                  height="1213"
-                  loading="lazy"
-                  decoding="async"
-                />
-                <img
-                  class="tour-shot"
-                  src="assets/screens/calculator-guide.png"
-                  alt=""
-                  width="541"
-                  height="1213"
-                  loading="lazy"
-                  decoding="async"
-                />
-                <img
-                  class="tour-shot"
-                  src="assets/screens/notes-builder.png"
-                  alt=""
-                  width="541"
-                  height="1213"
-                  loading="lazy"
-                  decoding="async"
-                />
-                <img
-                  class="tour-shot"
-                  src="assets/screens/beam-solver.png"
-                  alt=""
-                  width="541"
-                  height="1213"
-                  loading="lazy"
-                  decoding="async"
-                />
-                <img
-                  class="tour-shot"
-                  src="assets/screens/beam-builder.png"
-                  alt=""
-                  width="541"
-                  height="1213"
-                  loading="lazy"
-                  decoding="async"
-                />
+                <img class="tour-shot is-active" src="assets/phone/Homescreen.png" alt="" loading="lazy" decoding="async" />
+                <img class="tour-shot" src="assets/phone/Library.png" alt="" loading="lazy" decoding="async" />
+                <img class="tour-shot" src="assets/phone/Formula%20Library%201.png" alt="" loading="lazy" decoding="async" />
+                <img class="tour-shot" src="assets/phone/Formula%20Library%202.png" alt="" loading="lazy" decoding="async" />
+                <img class="tour-shot" src="assets/phone/Formula%20Builder.png" alt="" loading="lazy" decoding="async" />
+                <img class="tour-shot" src="assets/phone/Flashcard.png" alt="" loading="lazy" decoding="async" />
+                <img class="tour-shot" src="assets/phone/Memorization.png" alt="" loading="lazy" decoding="async" />
+                <img class="tour-shot" src="assets/phone/Cal%20tech%20builder.png" alt="" loading="lazy" decoding="async" />
+                <img class="tour-shot" src="assets/phone/Notes%20Builder.png" alt="" loading="lazy" decoding="async" />
+                <img class="tour-shot" src="assets/phone/Shape%20Builder.png" alt="" loading="lazy" decoding="async" />
+                <img class="tour-shot" src="assets/phone/Beam%20Builder.png" alt="" loading="lazy" decoding="async" />
+                <img class="tour-shot" src="assets/phone/Beam%20solver.png" alt="" loading="lazy" decoding="async" />
+                <img class="tour-shot" src="assets/phone/Exports%201.png" alt="" loading="lazy" decoding="async" />
               </div>
             </div>
             <div
@@ -300,14 +276,10 @@
               data-side="left"
             >
               <div class="tour-cap-head">
-                <p class="tour-step-index" data-cap="index">01 / Reference</p>
-                <h3 data-cap="title">Formula Library</h3>
+                <p class="tour-step-index" data-cap="index"></p>
+                <h3 data-cap="title"></h3>
               </div>
-              <p data-cap="body">
-                Browse built-in formulas or create your own. Organize them into
-                categories and folders, save them and share collections with
-                classmates.
-              </p>
+              <p data-cap="body"></p>
             </div>
             <div
               class="tour-caption tour-caption--right"
@@ -324,138 +296,109 @@
           </div>
 
           <ol class="tour-steps" id="tourSteps">
-            <li
-              class="tour-step is-active"
-              data-name="Formula Library"
-              data-tilt="-30"
-              data-spin="-2"
-            >
-              <span class="tour-step-phone" aria-hidden="true"
-                ><img
-                  src="assets/screens/library-1.png"
-                  alt=""
-                  width="541"
-                  height="1213"
-                  loading="lazy"
-                  decoding="async"
-              /></span>
-              <p class="tour-step-index">01 / Reference</p>
-              <h3>Formula Library</h3>
-              <p>
-                Browse built-in formulas or create your own. Organize them into
-                categories and folders, save them and share collections with
-                classmates.
-              </p>
+            <li class="tour-step is-active" data-page="Homescreen" data-tilt="-30" data-spin="-2">
+              <span class="tour-step-phone" aria-hidden="true">
+                <img src="assets/phone/Homescreen.png" alt="" width="541" height="1213" loading="lazy" decoding="async" />
+              </span>
+              <p class="tour-step-index">01 / Inside the app</p>
+              <h3>Your study desk</h3>
+              <p>Open Play to practice, browse your library or head straight to the solvers.</p>
             </li>
-            <li
-              class="tour-step"
-              data-name="Flashcards"
-              data-tilt="27"
-              data-spin="2.4"
-            >
-              <span class="tour-step-phone" aria-hidden="true"
-                ><img
-                  src="assets/screens/flashcard.png"
-                  alt=""
-                  width="541"
-                  height="1213"
-                  loading="lazy"
-                  decoding="async"
-              /></span>
-              <p class="tour-step-index">02 / Recall</p>
-              <h3>Flashcards</h3>
-              <p>
-                Flip flashcards, test yourself and mark the ones you need to
-                focus on and master.
-              </p>
+            <li class="tour-step" data-page="Library" data-tilt="27" data-spin="2">
+              <span class="tour-step-phone" aria-hidden="true">
+                <img src="assets/phone/Library.png" alt="" width="541" height="1213" loading="lazy" decoding="async" />
+              </span>
+              <p class="tour-step-index">02 / Inside the app</p>
+              <h3>Your local library</h3>
+              <p>Keep formulas, problems, shapes, calculator guides, beams and notes on your device. No account required.</p>
             </li>
-            <li
-              class="tour-step"
-              data-name="Calculator Key Guides"
-              data-tilt="-24"
-              data-spin="-2.6"
-            >
-              <span class="tour-step-phone" aria-hidden="true"
-                ><img
-                  src="assets/screens/calculator-guide.png"
-                  alt=""
-                  width="541"
-                  height="1213"
-                  loading="lazy"
-                  decoding="async"
-              /></span>
-              <p class="tour-step-index">03 / Reference</p>
-              <h3>Calculator Key Guides</h3>
-              <p>
-                Save calculator techniques, instructions and key sequences so
-                you can look them up when you need them.
-              </p>
+            <li class="tour-step" data-page="Formula Library 1" data-tilt="-30" data-spin="-2">
+              <span class="tour-step-phone" aria-hidden="true">
+                <img src="assets/phone/Formula%20Library%201.png" alt="" width="541" height="1213" loading="lazy" decoding="async" />
+              </span>
+              <p class="tour-step-index">03 / Inside the app</p>
+              <h3>Find a formula</h3>
+              <p>Search the included formulas or browse your own collections by subject.</p>
             </li>
-            <li
-              class="tour-step"
-              data-name="Notes"
-              data-tilt="29"
-              data-spin="2.2"
-            >
-              <span class="tour-step-phone" aria-hidden="true"
-                ><img
-                  src="assets/screens/notes-builder.png"
-                  alt=""
-                  width="541"
-                  height="1213"
-                  loading="lazy"
-                  decoding="async"
-              /></span>
-              <p class="tour-step-index">04 / Create</p>
-              <h3>Notes</h3>
-              <p>
-                Create your own notes with simple drag and drop. Add headings,
-                text, formulas, diagrams and key sequences.
-              </p>
+            <li class="tour-step" data-page="Formula Library 2" data-tilt="27" data-spin="2">
+              <span class="tour-step-phone" aria-hidden="true">
+                <img src="assets/phone/Formula%20Library%202.png" alt="" width="541" height="1213" loading="lazy" decoding="async" />
+              </span>
+              <p class="tour-step-index">04 / Inside the app</p>
+              <h3>Organize by topic</h3>
+              <p>Group related equations in folders. Back up and restore your library with a JSON file.</p>
             </li>
-            <li
-              class="tour-step"
-              data-name="Beam Diagram Solver"
-              data-tilt="-22"
-              data-spin="-1.8"
-            >
-              <span class="tour-step-phone" aria-hidden="true"
-                ><img
-                  src="assets/screens/beam-solver.png"
-                  alt=""
-                  width="541"
-                  height="1213"
-                  loading="lazy"
-                  decoding="async"
-              /></span>
-              <p class="tour-step-index">05 / Structures</p>
-              <h3>Beam Diagram Solver</h3>
-              <p>
-                Generate shear force, bending moment, slope and deflection
-                diagrams and see how loads and supports affect a beam.
-              </p>
+            <li class="tour-step" data-page="Formula Builder" data-tilt="-30" data-spin="-2">
+              <span class="tour-step-phone" aria-hidden="true">
+                <img src="assets/phone/Formula%20Builder.png" alt="" width="541" height="1213" loading="lazy" decoding="async" />
+              </span>
+              <p class="tour-step-index">05 / Inside the app</p>
+              <h3>Build your formulas</h3>
+              <p>Build your own formulas and save them to review later.</p>
             </li>
-            <li
-              class="tour-step"
-              data-name="Diagrams &amp; Beam Builder"
-              data-tilt="26"
-              data-spin="2.6"
-            >
-              <span class="tour-step-phone" aria-hidden="true"
-                ><img
-                  src="assets/screens/beam-builder.png"
-                  alt=""
-                  width="541"
-                  height="1213"
-                  loading="lazy"
-                  decoding="async"
-              /></span>
-              <p class="tour-step-index">06 / Draw</p>
-              <h3>Diagrams &amp; Beam Builder</h3>
-              <p>
-                Draw geometric figures with labeled angles and build custom beam
-                diagrams in your workspace.
-              </p>
+            <li class="tour-step" data-page="Flashcard" data-tilt="27" data-spin="2">
+              <span class="tour-step-phone" aria-hidden="true">
+                <img src="assets/phone/Flashcard.png" alt="" width="541" height="1213" loading="lazy" decoding="async" />
+              </span>
+              <p class="tour-step-index">06 / Inside the app</p>
+              <h3>Practice recall</h3>
+              <p>Try the formula from memory. Flip the card to check your answer. Star the formulas you use most.</p>
+            </li>
+            <li class="tour-step" data-page="Memorization" data-tilt="-30" data-spin="-2">
+              <span class="tour-step-phone" aria-hidden="true">
+                <img src="assets/phone/Memorization.png" alt="" width="541" height="1213" loading="lazy" decoding="async" />
+              </span>
+              <p class="tour-step-index">07 / Inside the app</p>
+              <h3>Fill in the blanks</h3>
+              <p>Try another way to practice recall. Complete the formula by filling in the missing symbols.</p>
+            </li>
+            <li class="tour-step" data-page="Cal tech builder" data-tilt="27" data-spin="2">
+              <span class="tour-step-phone" aria-hidden="true">
+                <img src="assets/phone/Cal%20tech%20builder.png" alt="" width="541" height="1213" loading="lazy" decoding="async" />
+              </span>
+              <p class="tour-step-index">08 / Inside the app</p>
+              <h3>Calculator guides</h3>
+              <p>Save your calculator key sequences so you never forget a step.</p>
+            </li>
+            <li class="tour-step" data-page="Notes Builder" data-tilt="-30" data-spin="-2">
+              <span class="tour-step-phone" aria-hidden="true">
+                <img src="assets/phone/Notes%20Builder.png" alt="" width="541" height="1213" loading="lazy" decoding="async" />
+              </span>
+              <p class="tour-step-index">09 / Inside the app</p>
+              <h3>Canvas notes</h3>
+              <p>Build your own notes by dragging and dropping text, formulas, diagrams and calculator steps onto the canvas.</p>
+            </li>
+            <li class="tour-step" data-page="Shape Builder" data-tilt="27" data-spin="2">
+              <span class="tour-step-phone" aria-hidden="true">
+                <img src="assets/phone/Shape%20Builder.png" alt="" width="541" height="1213" loading="lazy" decoding="async" />
+              </span>
+              <p class="tour-step-index">10 / Inside the app</p>
+              <h3>Draw a diagram</h3>
+              <p>Construct shapes and label angles directly in your workspace.</p>
+            </li>
+            <li class="tour-step" data-page="Beam Builder" data-tilt="-30" data-spin="-2">
+              <span class="tour-step-phone" aria-hidden="true">
+                <img src="assets/phone/Beam%20Builder.png" alt="" width="541" height="1213" loading="lazy" decoding="async" />
+              </span>
+              <p class="tour-step-index">11 / Inside the app</p>
+              <h3>Build a beam</h3>
+              <p>Build a beam with supports and loads, then add it to your notes or problems.</p>
+            </li>
+            <li class="tour-step" data-page="Beam solver" data-tilt="27" data-spin="2">
+              <span class="tour-step-phone" aria-hidden="true">
+                <img src="assets/phone/Beam%20solver.png" alt="" width="541" height="1213" loading="lazy" decoding="async" />
+              </span>
+              <p class="tour-step-index">12 / Inside the app</p>
+              <h3>Read the diagrams</h3>
+              <p>Solve a beam and use the diagrams to understand shear force, bending moment, slope and deflection.</p>
+            </li>
+            <li class="tour-step" data-page="Exports 1" data-tilt="-30" data-spin="-2">
+              <span class="tour-step-phone" aria-hidden="true">
+                <img src="assets/phone/Exports%201.png" alt="" width="541" height="1213" loading="lazy" decoding="async" />
+              </span>
+              <p class="tour-step-index">13 / Inside the app</p>
+              <h3>Export and share</h3>
+              <p>Share formulas, notes, canvases, key sequences, problems, solutions and beam results as PDF or PNG files.</p>
             </li>
           </ol>
         </div>
@@ -896,6 +839,7 @@
       </section>
 
       <section class="questions section-shell reveal" id="faq">
+        <p class="section-index">05 / FAQ</p>
         <h2>Common questions</h2>
         <details>
           <summary>Do I need an account?</summary>
@@ -939,6 +883,7 @@
       <section class="library-section section-shell" id="library">
         <div class="library-card reveal">
           <div class="library-copy">
+            <p class="section-index">06 / Local storage</p>
             <h2>Your materials.<br /><em>Your device.</em></h2>
             <p>
               No account or cloud subscription is required. Your study library
