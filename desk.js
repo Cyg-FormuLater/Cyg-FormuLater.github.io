@@ -1111,6 +1111,15 @@
     stage.prepend(canvas, pagePixels);
     const touch = matchMedia("(pointer: coarse)");
     root.classList.add("live");
+    document.documentElement.classList.remove("scene-loading");
+    function updateNight() {
+      const hour = new Date().getHours();
+      const night = hour >= 18 || hour < 6;
+      stage.style.setProperty("--room-light", night ? "0.42" : "1");
+      stage.style.setProperty("--room-background", night ? "#252a35" : "#ffdab9");
+    }
+    updateNight();
+    const nightTimer = setInterval(updateNight, 60000);
     let mobile,
       screenY,
       phoneShift,
@@ -1666,6 +1675,7 @@
     }
     function fallback() {
       clearTimeout(detailTimer);
+      clearInterval(nightTimer);
       cancelAnimationFrame(frame);
       cancelAnimationFrame(resizing);
       clearTimeout(idle);

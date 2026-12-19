@@ -3715,3 +3715,12 @@ details p {
   }
 }
 .project-compact .solver-page .probe { bottom: auto; }
+
+/* Keep source sections out of view while the interactive room loads. */
+.scene-loading #top ~ *,
+.scene-loading .site-footer { visibility: hidden; }
+.scene-loading #top { min-height: 100dvh; }
+.live canvas:not(.phone-pixels) {
+  filter: var(--frost, none) brightness(var(--room-light, 1));
+}
+.live .desk { background: var(--room-background, #ffdab9); }
