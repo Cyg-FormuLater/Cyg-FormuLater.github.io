@@ -877,7 +877,7 @@
       const anchor = document.createElement("span");
       anchor.id = id;
       anchor.className = "desk-stop";
-      anchor.style.top = position * 100 + "dvh";
+      anchor.style.top = position * 100 + "svh";
       root.prepend(anchor);
       return anchor;
     }
@@ -934,6 +934,14 @@
       const a = project(...dx, 0),
         b = project(...dy, 0),
         c = project(...origin, 1);
+      // A stationary compact book is front-facing. Keep its scrolling SVGs
+      // in a flat layer instead of a perspective-transformed scroll container.
+      if (node === lab && !bookView.inert && !flight && !pan) {
+        const scale = 1 / c[3];
+        node.style.transform = "matrix(" +
+          [a[0], a[1], b[0], b[1], c[0], c[1]].map(v => v * scale).join(",") + ")";
+        return;
+      }
       node.style.transform =
         "matrix3d(" + [...a, ...b, 0, 0, 1, 0, ...c].join(",") + ")";
     }
@@ -960,7 +968,7 @@
         el.remove();
     }
 
-    root.style.setProperty("--journey", (1 + length) * 100 + "dvh");
+    root.style.setProperty("--journey", "calc(" + length * 100 + "svh + 100dvh)");
     const oldTour = document.getElementById("tour"),
       link = document.querySelector('a[href="#tour"]');
     oldTour.hidden = true;
@@ -970,6 +978,8 @@
     root.prepend(marker);
     link.href = "#phone-tour";
     let active = -1;
+    // Anchor distances stay in small viewport units as Chrome's toolbar moves.
+    const unit = () => (root.getBoundingClientRect().height - stage.clientHeight) / length;
     function seek(index) {
       if (index >= pages.length) {
         flyTo(flashMark, "#flashcards");
@@ -979,7 +989,7 @@
         top:
           scrollY +
           root.getBoundingClientRect().top +
-          (tourStart + index * step) * stage.clientHeight,
+          (tourStart + index * step) * unit(),
         behavior: "smooth",
       });
     }
@@ -1093,7 +1103,13 @@
     tip.hidden = true;
     stage.append(tip);
     const jarCenter = new V();
-    stage.prepend(canvas);
+    // Composite the original page pixels independently of WebGL's adaptive resolution.
+    let pagePixels = surface.image;
+    pagePixels.className = "phone-pixels";
+    pagePixels.hidden = true;
+    pagePixels.setAttribute("aria-hidden", "true");
+    stage.prepend(canvas, pagePixels);
+    const touch = matchMedia("(pointer: coarse)");
     root.classList.add("live");
     let mobile,
       screenY,
@@ -1188,6 +1204,11 @@
       queue();
     });
     function cancelPan() {
+      if (flight && (mobile || touch.matches)) {
+        flight = null;
+        last = -1;
+        queue();
+      }
       if (!pan || pan.reversing) return;
       pan.reversing = true;
       pan.start = performance.now();
@@ -1237,7 +1258,7 @@
       last = -1;
       if (location.hash !== hash) history.pushState(null, "", hash);
       scrollTo({
-        top: scrollY + root.getBoundingClientRect().top + top * stage.clientHeight,
+        top: scrollY + root.getBoundingClientRect().top + top * unit(),
         behavior: "instant",
       });
       queue();
@@ -1288,7 +1309,7 @@
         pan.phase = pan.reversing ? pan.from - dt / 1800 : dt / 2700;
         if (pan.phase >= 1) {
           scrollTo({
-            top: root.getBoundingClientRect().top + scrollY + (boardAt + 3.86) * stage.clientHeight,
+            top: root.getBoundingClientRect().top + scrollY + (boardAt + 3.86) * unit(),
             behavior: "instant",
           });
           last = -1;
@@ -1318,7 +1339,10 @@
       previousTime = time;
       let t = target;
       if (pan) t = pan.source;
-      else if (
+      else if (mobile || touch.matches) {
+        // Native momentum already interpolates touch scrolling.
+        velocity = 0;
+      } else if (
         last >= 0 &&
         rect.bottom > 0 &&
         (Math.abs(target - last) > 0.00015 || Math.abs(velocity) > 0.000004)
@@ -1510,6 +1534,27 @@
         tip.style.top = (1 - jarCenter.y) * 50 + "%";
         tip.style.width = tip.style.height = size + "px";
       }
+      // Use the full-resolution PNG when it has finished decoding.
+      if (pagePixels !== glass.map.image) {
+        const nextPixels = glass.map.image;
+        nextPixels.className = "phone-pixels";
+        nextPixels.setAttribute("aria-hidden", "true");
+        pagePixels.replaceWith(nextPixels);
+        pagePixels = nextPixels;
+      }
+      pagePixels.hidden = !(mobile && wake === 1 && !flight && !pan);
+      if (!pagePixels.hidden) {
+        display.updateWorldMatrix(true, false);
+        const corner = sign => new V(sign * 0.51, -sign * 1.143, 0)
+          .applyMatrix4(display.matrixWorld).project(camera);
+        const tl = corner(-1), br = corner(1);
+        Object.assign(pagePixels.style, {
+          left: (1 + tl.x) * w / 2 + "px",
+          top: (1 - tl.y) * h / 2 + "px",
+          width: (br.x - tl.x) * w / 2 + "px",
+          height: (tl.y - br.y) * h / 2 + "px",
+        });
+      }
       cardView.hidden = flight ? take > 0.35 : roomDistance > 2.1 || (take > 0.35 && roomDistance <= 0 && !pan);
       if (!cardView.hidden) {
         cardView.style.opacity = flight ? 1 - smooth((take - 0.12) / 0.23) : pan ? 1 - depart :
@@ -1619,6 +1664,7 @@
       removeEventListener("resize", onResize);
       root.classList.remove("live");
       tip.remove();
+      pagePixels.remove();
       canvas.remove();
       copy.removeAttribute("style");
       copy.inert = false;

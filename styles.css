@@ -3693,3 +3693,24 @@ details p {
   outline: 3px solid #fff5da;
   box-shadow: 0 0 0 5px #49314688;
 }
+
+.live canvas.phone-pixels {
+  inset: auto;
+  z-index: 0;
+  pointer-events: none;
+  filter: none;
+}
+@media (max-width: 880px), (pointer: coarse) {
+  body { overflow-x: clip; }
+  .live .desk {
+    height: 100dvh;
+    overflow: clip;
+    background: #ffdab9;
+  }
+  .live .book-demo.project-compact:not([inert]) .solver-page:last-child {
+    overflow-x: hidden;
+    overflow-y: auto;
+    background: #ffebbf;
+  }
+}
+.project-compact .solver-page .probe { bottom: auto; }
