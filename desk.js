@@ -828,9 +828,17 @@
     const labHome = lab.parentElement;
     const grid = lab.querySelector(".chart-grid");
     const table = lab.querySelector(".span-values");
-    const tableHome = document.createElement("details");
-    tableHome.innerHTML = "<summary>Key stations</summary>";
-    tableHome.append(table);
+    const tableHome = document.createElement("button");
+    tableHome.type = "button";
+    tableHome.className = "key-stations-open";
+    tableHome.textContent = "Key stations ↗";
+    const keyDialog = document.createElement("dialog");
+    keyDialog.className = "key-stations-page";
+    keyDialog.innerHTML = '<header><h2>Key stations</h2><button type="button" class="key-stations-close">Close ×</button></header>';
+    keyDialog.append(table);
+    stage.append(keyDialog);
+    tableHome.onclick = () => keyDialog.showModal();
+    keyDialog.querySelector(".key-stations-close").onclick = () => keyDialog.close();
     const left = document.createElement("div"),
       right = document.createElement("div");
     left.className = "solver-page";
@@ -951,7 +959,9 @@
     function restoreDemos() {
       wallTour.restore();
       guide.remove();
+      keyDialog.close();
       lab.append(...left.children, grid, table);
+      keyDialog.remove();
       left.remove();
       right.remove();
       lab.style.width = "";
@@ -1294,9 +1304,9 @@
     addEventListener("touchstart", interruptFlight, { passive: true });
     // On narrow screens one gesture advances one scene stop. This prevents
     // momentum and large wheel deltas from skipping the phone, solver or papers.
-    let gestureStart = null, sceneMotion = 0;
+    let gestureStart = null, gestureStartX = null, sceneMotion = 0;
     const freeScroll = target => target.closest(
-      ".site-header, input, button, a, details, .chart-card");
+      ".site-header, .paper-demo .scene, .key-stations-page, input, button, a, details, .chart-card");
     function stepScene(direction) {
       if (!mobile || !direction || sceneMotion || !root.classList.contains("live")) return;
       interruptFlight();
@@ -1308,7 +1318,7 @@
       if (next === undefined) return;
       const from = scrollY, to = origin + next * unit();
       const span = Math.abs(next - position);
-      const duration = span > 5 ? 2600 : span > 2 ? 1750 : span > 0.8 ? 1050 : 540;
+      const duration = span > 5 ? 4300 : span > 2 ? 2000 : span > 0.8 ? 1050 : 540;
       const start = performance.now();
       stage.classList.add("scene-moving");
       function advance(now) {
@@ -1334,6 +1344,7 @@
     function onSceneTouchStart(event) {
       if (!mobile || freeScroll(event.target)) return;
       gestureStart = event.touches[0]?.clientY ?? null;
+      gestureStartX = event.touches[0]?.clientX ?? null;
     }
     function onSceneTouchMove(event) {
       if (gestureStart !== null && root.getBoundingClientRect().bottom > 0)
@@ -1342,8 +1353,10 @@
     function onSceneTouchEnd(event) {
       if (gestureStart === null) return;
       const movement = gestureStart - (event.changedTouches[0]?.clientY ?? gestureStart);
-      gestureStart = null;
-      if (Math.abs(movement) > 24) stepScene(Math.sign(movement));
+      const sideways = (event.changedTouches[0]?.clientX ?? gestureStartX) - gestureStartX;
+      gestureStart = gestureStartX = null;
+      if (Math.abs(movement) > 24 && Math.abs(movement) > Math.abs(sideways) * 1.2)
+        stepScene(Math.sign(movement));
     }
     addEventListener("wheel", onSceneWheel, { passive: false });
     addEventListener("touchstart", onSceneTouchStart, { passive: true });
