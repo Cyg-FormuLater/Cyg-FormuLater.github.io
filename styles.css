@@ -2375,10 +2375,13 @@ details p {
   position: relative;
   height: var(--journey);
 }
+#top.live ~ * {
+  display: none;
+}
 .live .desk {
-  position: sticky;
-  top: 0;
-  height: 100svh;
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
   min-height: 0;
   display: grid;
   align-items: center;
@@ -3070,6 +3073,7 @@ details p {
   padding: 4px 0;
 }
 .desk.stack-phone .phone-details {
+  z-index: 2;
   top: auto;
   bottom: 54px;
   right: 12px;
@@ -3676,4 +3680,16 @@ details p {
   .glass-end {
     backdrop-filter: blur(12px) saturate(125%);
   }
+}
+
+.live .tip-jar {
+  position: absolute;
+  translate: -50% -50%;
+  border-radius: 32%;
+  z-index: 1;
+  cursor: pointer;
+}
+.tip-jar:is(:hover, :focus-visible) {
+  outline: 3px solid #fff5da;
+  box-shadow: 0 0 0 5px #49314688;
 }

@@ -133,7 +133,9 @@
       near: 0.1,
       far: 30,
     });
-    sun.shadow.mapSize.set(1536, 1536);
+    const constrained = navigator.deviceMemory <= 4 || navigator.hardwareConcurrency <= 4;
+    const shadowSize = constrained ? 768 : 1536;
+    sun.shadow.mapSize.set(shadowSize, shadowSize);
     sun.shadow.normalBias = 0.009;
     sun.shadow.radius = 15;
     scene.add(new T.HemisphereLight(0xfff4ed, 0xffb18e, 1.62));
@@ -152,24 +154,6 @@
         c.rotate(0.61);
         c.fillStyle = "#ffeaafaa";
         for (let i = -2; i < 3; i++) c.fillRect(i * 493, -520, 399, 1220);
-        c.restore();
-        c.save();
-        c.filter = "blur(16px)";
-        c.fillStyle = "#9f502f52";
-        for (let i = 0; i < 85; i++) {
-          const x = random() * 660;
-          c.beginPath();
-          c.ellipse(
-            x,
-            350 + x * 0.67 + (random() - 0.5) * 370,
-            18 + random() * 45,
-            17,
-            random() * 3,
-            0,
-            2 * pi,
-          );
-          c.fill();
-        }
         c.restore();
         const shade = c.createLinearGradient(0, h - 150, 0, h);
         shade.addColorStop(0, "#ad5c3000");
@@ -271,21 +255,6 @@
       c.fillStyle = "#ffeda74d";
       for (const u of [0, 372])
         for (const v of [0, 225]) c.fillRect(u, v, 332, 194);
-      c.globalCompositeOperation = "destination-out";
-      c.filter = "blur(5px)";
-      for (let j = 0; j < 130; j++) {
-        c.beginPath();
-        c.ellipse(
-          random() * 744,
-          random() * 114,
-          7 + random() * 21,
-          7,
-          random() * 3,
-          0,
-          2 * pi,
-        );
-        c.fill();
-      }
     });
     sunlight.rotation.x = -pi / 2;
     sunlight.renderOrder = -1;
@@ -515,7 +484,7 @@
       box(spine, brass, -0.063, 0.235, z, 0.012, 0.36, 0.028);
     const paper = finish(cream, 0.005);
     function margin(parent, x, underside) {
-      const geometry = new T.PlaneGeometry(0.42, 2.49, 32, 1);
+      const geometry = new T.PlaneGeometry(0.42, 2.43, 32, 1);
       const sheet = mesh(parent, geometry, paper, x, 0, 0);
       sheet.rotation.x = underside ? pi / 2 : -pi / 2;
       const points = geometry.attributes.position;
@@ -523,7 +492,7 @@
         for (let i = 0; i < points.count; i++) {
           const u = (i % 33) / 32;
           const base = underside ? 0.007 : -0.019;
-          const seam = underside ? 0 : 0.035;
+          const seam = underside ? 0.035 - hinge.position.y : 0.035;
           const arch = 6.75 * u * (1 - u) ** 2;
           points.setXYZ(i, 0.42 * u, points.getY(i),
             base + (seam - base) * (1 - u) ** 4 + bend * arch);
@@ -622,8 +591,6 @@
     for (let i = 0; i < 13; i++)
       ring(book, brass, 0, 0.12, -0.93 + i * 0.155, 0.115, 0.019);
     pencil(scene, gold, -3.3, 0.073, 2.19, -pi / 2).rotation.y = -0.09;
-    box(scene, pink, 3.22, 0.104, 1.69, 0.68, 0.21, 0.33, 0.063).rotation.y =
-      -0.3;
     const wallNotes = group(scene, 0, 0, 0);
     for (const [x, y, color, text] of [
       [0.86, 3.28, gold, "atom"],
@@ -672,24 +639,52 @@
         }
       });
     }
-    const foliage = label(scene, 0, 0, 0, 2, 2, (c) => {
-      c.scale(2, 1);
-      c.filter = "blur(10px)";
+    function deskPlant(x, z, size) {
+      const pot = group(scene, x, 0, z);
+      pot.scale.setScalar(size);
+      shadow(pot, 0, 0.012, 0, 1.56, 1.42);
+      cyl(pot, "#ce805e", 0, 0.32, 0, 0.46, 0.64, 0.34);
+      cyl(pot, "#f6b58c", 0, 0.61, 0, 0.49, 0.13);
+      cyl(pot, "#573c30", 0, 0.68, 0, 0.425, 0.02);
+      const greens = ["#578054", "#88a35e", "#678f50"];
       for (let i = 0; i < 12; i++) {
-        const a = i * 0.49;
-        c.fillStyle = ["#63772e", "#82983a", "#50652b"][i % 3];
-        c.beginPath();
-        c.ellipse(
-          180 + 155 * Math.cos(a),
-          290 + 160 * Math.sin(a),
-          119,
-          45,
-          a + 0.65,
-          0,
-          2 * pi,
-        );
-        c.fill();
+        const branch = group(pot, 0, 0.68, 0);
+        branch.rotation.y = i * 2.4;
+        const tilt = 1.2 - i * 0.1;
+        const len = 0.76 + 0.032 * i;
+        const leaf = ball(branch, greens[i % 3],
+          Math.sin(tilt) * len * 0.52, Math.cos(tilt) * len * 0.52, 0,
+          0.13, len * 0.56, 0.21);
+        leaf.rotation.z = -tilt;
       }
+    }
+    deskPlant(4.38, 1.87, 0.88);
+    deskPlant(-4.82, 1.32, 0.64);
+    const jar = group(scene, -0.82, 0, -0.18);
+    shadow(jar, 0, 0.012, 0, 1.55, 1.4);
+    const glaze = new T.MeshStandardMaterial({
+      color: "#a2e4df", transparent: true, opacity: 0.38,
+      roughness: 0.18, depthWrite: false,
+    });
+    cyl(jar, glaze, 0, 0.51, 0, 0.44, 0.92, 0.44);
+    for (const y of [0.065, 0.96])
+      ring(jar, mint, 0, y, 0, 0.415, 0.042).rotation.x = pi / 2;
+    cyl(jar, mint, 0, 0.04, 0, 0.425, 0.07);
+    for (let i = 0; i < 4; i++) {
+      const x = i % 2 ? 0.17 : -0.17;
+      const z = i < 2 ? 0.16 : -0.16;
+      for (let j = 0; j < [3, 5, 7, 6][i]; j++)
+        cyl(jar, j % 2 ? "#ffda73" : gold, x, 0.11 + j * 0.07, z, 0.15, 0.064);
+    }
+    box(jar, cream, 0, 0.53, 0.432, 0.79, 0.43, 0.05);
+    label(jar, 0, 0.53, 0.462, 0.77, 0.39, (c) => {
+      c.textAlign = "center";
+      c.fillStyle = "#d94c51";
+      c.font = "bold 210px Arial";
+      c.fillText("♥", 512, 190);
+      c.fillStyle = ink;
+      c.font = "bold 228px Arial";
+      c.fillText("TIP JAR", 512, 426);
     });
     const halo = label(scene, 2.72, 3.13, -0.22, 2.9, 2.9, (c) => {
       c.scale(2, 1);
@@ -882,7 +877,7 @@
       const anchor = document.createElement("span");
       anchor.id = id;
       anchor.className = "desk-stop";
-      anchor.style.top = position * 100 + "svh";
+      anchor.style.top = position * 100 + "dvh";
       root.prepend(anchor);
       return anchor;
     }
@@ -965,13 +960,13 @@
         el.remove();
     }
 
-    root.style.setProperty("--journey", (1 + length) * 100 + "svh");
+    root.style.setProperty("--journey", (1 + length) * 100 + "dvh");
     const oldTour = document.getElementById("tour"),
       link = document.querySelector('a[href="#tour"]');
     oldTour.hidden = true;
     const marker = document.createElement("span");
     marker.id = "phone-tour";
-    marker.style.top = 100 * tourStart + "svh";
+    marker.style.top = 100 * tourStart + "dvh";
     root.prepend(marker);
     link.href = "#phone-tour";
     let active = -1;
@@ -990,6 +985,40 @@
     }
     back.onclick = () => seek(Math.max(0, active - 1));
     next.onclick = () => seek(active + 1);
+    let sharpTimer, sharpPage = -1, sharpMap, lastPaint, textureChanged = false;
+    function releasePage() {
+      clearTimeout(sharpTimer);
+      sharpPage = -1;
+      glass.map = surface;
+      sharpMap?.dispose();
+      sharpMap = null;
+    }
+    function showPage(index) {
+      if (sharpPage === index) return;
+      releasePage();
+      if (index < 0 || navigator.connection?.saveData) return;
+      sharpPage = index;
+      sharpTimer = setTimeout(async () => {
+        const image = new Image();
+        image.src = "assets/phone/" + encodeURIComponent(pages[index][0]) + ".png";
+        try {
+          await image.decode();
+        } catch {
+          return;
+        }
+        if (sharpPage !== index || sharpMap) return;
+        sharpMap = paint((p, w, h) => {
+          p.beginPath();
+          p.roundRect(0, 0, w, h, 68);
+          p.clip();
+          const height = w * image.height / image.width;
+          p.drawImage(image, 0, 0, w, height);
+        }, 1080, 2420);
+        glass.map = sharpMap;
+        textureChanged = true;
+        queue();
+      }, 160);
+    }
     function screen(position, wake) {
       const index = Math.floor(position),
         slide = smooth(position - index);
@@ -1014,6 +1043,11 @@
       notes.style.opacity = wake * smooth(1 - 2 * Math.abs(shift));
       notes.style.transform =
         "translateY(" + (10 * (1 - wake) + shift * 28) + "px)";
+      const y = Math.round(1210 * slide);
+      showPage(wake > 0.999 && (y === 0 || y === 1210) ? current : -1);
+      const paintKey = wake ? index + "/" + y + "/" + Math.round(wake * 255) : "off";
+      if (paintKey === lastPaint) return;
+      lastPaint = paintKey;
       ctx.clearRect(0, 0, 540, 1210);
       ctx.save();
       ctx.beginPath();
@@ -1028,14 +1062,13 @@
       ctx.fillRect(0, 0, 540, 1210);
       if (wake > 0) {
         ctx.globalAlpha = wake;
-        const y = Math.round(1210 * slide);
         ctx.drawImage(images[index], 0, -y);
         if (y) ctx.drawImage(images[index + 1], 0, 1210 - y);
       }
       ctx.restore();
       surface.needsUpdate = true;
     }
-    const dust = Array.from({ length: 46 }, () => {
+    const dust = Array.from({ length: constrained ? 12 : 24 }, () => {
       const mat = new T.MeshBasicMaterial({
         color: 0xfff8ce,
         transparent: true,
@@ -1052,6 +1085,14 @@
       };
     });
 
+    const tip = document.createElement("a");
+    tip.href = document.querySelector('a[href^="https://ko-fi.com/"]').href;
+    tip.className = "tip-jar";
+    tip.title = "Support FormuLater on Ko-fi";
+    tip.setAttribute("aria-label", tip.title);
+    tip.hidden = true;
+    stage.append(tip);
+    const jarCenter = new V();
     stage.prepend(canvas);
     root.classList.add("live");
     let mobile,
@@ -1070,7 +1111,7 @@
       viewH = 0;
     function applySize() {
       renderer.setPixelRatio(
-        Math.min(devicePixelRatio, 1.6, 1800 / viewW) * quality,
+        Math.min(devicePixelRatio, 2, Math.sqrt((constrained ? 1250000 : 3200000) / (viewW * viewH))) * quality,
       );
       renderer.setSize(viewW, viewH, false);
     }
@@ -1089,7 +1130,8 @@
       const distance = portrait
         ? Math.max(16, 9.9 / aspect)
         : Math.max(9.35, 16.6 / aspect);
-      const center = portrait ? 2.15 : 0;
+      const center = portrait ? 1.48 : 0;
+      jar.position.x = portrait ? -0.56 : -0.82;
       offset = portrait
         ? Math.max(0.18, Math.min(0.33, (copy.offsetHeight / h) * 0.48))
         : 0;
@@ -1110,9 +1152,7 @@
         0.89,
       );
       const distanceToPhone = 2.4 / (0.57349 * Math.max(0.29, fraction)) + 0.1;
-      phoneShift = mobile
-        ? Math.min(0.365, Math.max(0, 1 - (0.49 * fraction * h + 42) / w))
-        : 0.365;
+      phoneShift = mobile ? 0 : 0.365;
       screenY = 0.5 + (topSpace - bottomSpace) / (2 * h);
       track = curve([
         [center, distance * 0.155 + 1.86, distance],
@@ -1307,8 +1347,9 @@
         clearTimeout(idle);
         idle = setTimeout(queue, 36);
       }
-      if (!flight && !pan && last === t && t * length > tourStart && !timeChanged && !breeze)
+      if (!flight && !pan && !textureChanged && last === t && t * length > tourStart && !timeChanged && !breeze)
         return;
+      textureChanged = false;
       const changed = !!flight || !!pan || last !== t;
       last = t;
       const distance = t * length;
@@ -1389,6 +1430,7 @@
         4.25 * take,
       );
       hinge.rotation.z = pi * open;
+      hinge.position.y = 0.035 - 0.07 * smooth(open);
       spine.scale.y = 1 - 0.58 * smooth(open / 0.55);
       spine.scale.z = 1 - 0.025 * smooth(open);
       if (lastOpen !== open) {
@@ -1444,25 +1486,6 @@
         speck.material.opacity =
           (0.35 + 0.26 * Math.sin(clock * 0.92 + phase)) * (1 - wake);
       }
-      foliage.visible = approach < 0.2;
-      if (foliage.visible) {
-        foliage.material.opacity = arrive * (1 - depart) * (1 - clamp(approach / 0.2));
-        foliage.position
-          .set(
-            -1.72 * aspect -
-              (portrait ? 0.47 : 0.26) -
-              approach * 2 +
-              0.048 * Math.sin(clock * 0.8),
-            portrait ? -1.23 + 3.44 * offset : -1.21,
-            -6,
-          )
-          .applyQuaternion(camera.quaternion)
-          .add(camera.position);
-        foliage.quaternion.copy(camera.quaternion);
-        foliage.rotateZ(
-          0.082 * Math.sin(clock * 0.7) + 0.02 * Math.sin(clock * 1.2),
-        );
-      }
       camera.updateProjectionMatrix();
       const compose = smooth((approach - 0.69) / 0.31);
       camera.projectionMatrix.elements[8] =
@@ -1475,6 +1498,18 @@
 
       const showBook = wallTour.draw(roomDistance, w, h, pan?.phase, flight && glide);
       camera.updateMatrixWorld();
+      const point = jarCenter.copy(jar.position).setY(0.52).applyMatrix4(camera.matrixWorldInverse);
+      const depth = -point.z;
+      point.applyMatrix4(camera.projectionMatrix);
+      tip.hidden = depth <= 0 || !!flight || !!pan || point.z > 1 || point.z < -1 ||
+        Math.abs(point.x) > 1 || Math.abs(point.y) > 1 ||
+        (approach >= 1 && roomDistance <= 0);
+      if (!tip.hidden) {
+        const size = Math.max(44, h * camera.projectionMatrix.elements[5] / (2 * depth));
+        tip.style.left = (1 + jarCenter.x) * 50 + "%";
+        tip.style.top = (1 - jarCenter.y) * 50 + "%";
+        tip.style.width = tip.style.height = size + "px";
+      }
       cardView.hidden = flight ? take > 0.35 : roomDistance > 2.1 || (take > 0.35 && roomDistance <= 0 && !pan);
       if (!cardView.hidden) {
         cardView.style.opacity = flight ? 1 - smooth((take - 0.12) / 0.23) : pan ? 1 - depart :
@@ -1550,7 +1585,7 @@
       count = 0;
     function govern(time) {
       const gap = time - rendered,
-        sample = chained && gap > 0 && gap < 100;
+        sample = chained && gap > 0 && gap < 250;
       rendered = time;
       chained = frame !== 0;
       if (!sample) return;
@@ -1568,6 +1603,7 @@
       cancelAnimationFrame(frame);
       cancelAnimationFrame(resizing);
       clearTimeout(idle);
+      releasePage();
       restoreDemos();
       document.removeEventListener("click", navigate);
       notes.remove();
@@ -1582,6 +1618,7 @@
       removeEventListener("scroll", queue);
       removeEventListener("resize", onResize);
       root.classList.remove("live");
+      tip.remove();
       canvas.remove();
       copy.removeAttribute("style");
       copy.inert = false;

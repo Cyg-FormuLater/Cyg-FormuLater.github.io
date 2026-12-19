@@ -566,7 +566,7 @@
       setStep(best);
     };
     const queueTour = () => {
-      if (pending) return;
+      if (pending || tourPhone.closest("[hidden]")) return;
       pending = window.setTimeout(() => {
         pending = 0;
         syncTour();
