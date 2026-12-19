@@ -1228,7 +1228,12 @@
     }
     for (const type of ["wheel", "pointerdown", "keydown"])
       addEventListener(type, cancelPan, { passive: true });
-    stop("board", boardAt + 3.86);
+    const boardMark = stop("board", boardAt + 3.86);
+    const swipeStops = [0, 1.2, ...tourMarks.map(el => parseFloat(el.style.top) / 100),
+      flashAt + 0.24, bookAt + 0.18, bookAt + 1.35, boardAt + 1.2,
+      boardAt + 3.86, ...["features", "faq", "library", "contact"]
+        .map(id => parseFloat(document.getElementById(id).style.top) / 100)]
+      .sort((a, b) => a - b);
 
     let flight = null;
     const angles = () => {
@@ -1287,6 +1292,50 @@
     }
     addEventListener("wheel", interruptFlight, { passive: true });
     addEventListener("touchstart", interruptFlight, { passive: true });
+    // On narrow screens one gesture advances one scene stop. This prevents
+    // momentum and large wheel deltas from skipping the phone, solver or papers.
+    let gestureStart = null, lastStep = 0;
+    const freeScroll = target => target.closest(
+      ".book-demo, .paper-demo, .phone-details, .site-header, .skip-desk, input, button, a, details");
+    function stepScene(direction) {
+      if (!mobile || !direction || !root.classList.contains("live")) return;
+      const now = performance.now();
+      if (now - lastStep < 430) return;
+      lastStep = now;
+      interruptFlight();
+      const position = (scrollY - (root.getBoundingClientRect().top + scrollY)) / unit();
+      const next = direction > 0
+        ? swipeStops.find(stop => stop > position + 0.12)
+        : swipeStops.findLast(stop => stop < position - 0.12);
+      if (next !== undefined) scrollTo({
+        top: root.getBoundingClientRect().top + scrollY + next * unit(),
+        behavior: "instant",
+      });
+    }
+    function onSceneWheel(event) {
+      if (!mobile || freeScroll(event.target) ||
+          root.getBoundingClientRect().bottom <= 0 || root.getBoundingClientRect().top >= innerHeight) return;
+      event.preventDefault();
+      stepScene(Math.sign(event.deltaY));
+    }
+    function onSceneTouchStart(event) {
+      if (!mobile || freeScroll(event.target)) return;
+      gestureStart = event.touches[0]?.clientY ?? null;
+    }
+    function onSceneTouchMove(event) {
+      if (gestureStart !== null && root.getBoundingClientRect().bottom > 0)
+        event.preventDefault();
+    }
+    function onSceneTouchEnd(event) {
+      if (gestureStart === null) return;
+      const movement = gestureStart - (event.changedTouches[0]?.clientY ?? gestureStart);
+      gestureStart = null;
+      if (Math.abs(movement) > 24) stepScene(Math.sign(movement));
+    }
+    addEventListener("wheel", onSceneWheel, { passive: false });
+    addEventListener("touchstart", onSceneTouchStart, { passive: true });
+    addEventListener("touchmove", onSceneTouchMove, { passive: false });
+    addEventListener("touchend", onSceneTouchEnd, { passive: true });
 
     function glide() {
       const { from, position, zoom, shift, phase, across } = flight;
@@ -1698,6 +1747,10 @@
       document.removeEventListener("click", navigate);
       removeEventListener("wheel", interruptFlight);
       removeEventListener("touchstart", interruptFlight);
+      removeEventListener("wheel", onSceneWheel);
+      removeEventListener("touchstart", onSceneTouchStart);
+      removeEventListener("touchmove", onSceneTouchMove);
+      removeEventListener("touchend", onSceneTouchEnd);
       notes.remove();
       skip.remove();
       document.getElementById("board")?.remove();
