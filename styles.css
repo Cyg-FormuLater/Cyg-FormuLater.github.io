@@ -2184,6 +2184,28 @@ p {
   z-index: -1;
   overflow: hidden;
 }
+@media (min-width: 881px) {
+  /* Keep the 1280 × 760 desk and its tip target in one coordinate system. */
+  #top:not(.live) .desk {
+    height: clamp(600px, 100svh, 59.375vw);
+    background: linear-gradient(#ffdab5, #ffc48e 70%, #ffb778 71%, #ffcf99);
+  }
+  .desk-art {
+    right: 0;
+    width: auto;
+    aspect-ratio: 1280 / 760;
+  }
+  #top:not(.live) .intro { pointer-events: none; }
+  #top:not(.live) .intro > * { pointer-events: auto; }
+  .desk-art picture {
+    position: absolute;
+    inset: 0;
+    mask-image: linear-gradient(to right, transparent, black 32%);
+  }
+}
+@media (min-width: 881px) and (max-width: 1010px) {
+  .desk-art { left: -4%; right: auto; }
+}
 .desk-art img {
   position: absolute;
   bottom: 0;
