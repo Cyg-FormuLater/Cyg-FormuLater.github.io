@@ -54,9 +54,11 @@
       } catch {
         // Explicit view links still work when browser storage is blocked.
       }
-      if (view === "2d" || (view !== "3d" && lowPowerDevice)) {
+      const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (view === "2d" || (requestedView !== "3d" && reduceMotion) ||
+          (view !== "3d" && lowPowerDevice)) {
         document.documentElement.classList.add("view-2d");
-      } else if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      } else {
         document.documentElement.classList.add("scene-loading");
         for (const file of ["engine.min.js", "phone-pages.js"]) {
           const preload = document.createElement("link");
@@ -69,14 +71,17 @@
           if (document.documentElement.classList.contains("scene-loading")) {
             document.documentElement.classList.remove("scene-loading");
             document.documentElement.classList.add("view-2d");
+            document.dispatchEvent(new Event("desk-timeout"));
+            document.getElementById("deskStatus").textContent =
+              "3D took too long to load. Showing 2D. Select 3D to retry.";
           }
-        }, 20000);
+        }, 60000);
       }
     </script>
-    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="styles.css?v=desk6" />
     <script src="script.js" defer></script>
     <script src="noticeboard.js" defer></script>
-    <script src="desk.js" defer></script>
+    <script src="desk.js?v=desk6" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
@@ -134,14 +139,12 @@
       <section id="top">
         <div class="desk">
           <div class="desk-art">
-            <picture>
-              <source media="(max-width: 880px)" srcset="assets/desk-mobile.webp" />
-              <img src="assets/desk-still.webp" alt="" fetchpriority="high" />
-            </picture>
+            <noscript><img src="assets/desk-still.webp" alt="" /></noscript>
             <a class="tip-jar" href="https://ko-fi.com/cyg1903" target="_blank"
               rel="noopener" aria-label="Support FormuLater on Ko-fi" title="Support FormuLater on Ko-fi"></a>
           </div>
           <div class="intro">
+            <div id="deskStatus" role="status"></div>
             <h1>Your study desk,<br />in your pocket.</h1>
             <p>
               FormuLater is an Android study app for math and engineering students.

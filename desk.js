@@ -30,18 +30,50 @@
     };
   }
 
-  const photo = document.querySelector(".desk-art picture");
-  function lightPhoto({ a, b, t }) {
-    if (photo.closest(".live")) return;
-    for (const [name, phase] of [["night", night], ["dusk", dusk], ["morning", morning]]) {
-      const weight = (a === phase ? 1 - t : 0) + (b === phase ? t : 0);
-      photo.style.setProperty("--desk-" + name, weight);
+  // Stills captured from this scene at the four lighting presets.
+  const photo = document.querySelector(".desk-art");
+  const phases = new Map([[night, "night"], [morning, "morning"],
+    [afternoon, "afternoon"], [dusk, "dusk"]]);
+  function stillFrame(phase) {
+    const name = phases.get(phase);
+    const picture = document.createElement("picture");
+    picture.dataset.phase = name;
+    for (const [media, crop] of [["(max-width: 880px)", "phone"],
+      ["(min-aspect-ratio: 9/5)", "wide"]]) {
+      const source = document.createElement("source");
+      source.media = media;
+      source.srcset = "assets/desk-" + crop + "-" + name + ".webp";
+      picture.append(source);
     }
+    const image = new Image();
+    image.alt = "";
+    image.fetchPriority = "high";
+    picture.append(image);
+    image.src = "assets/desk-desktop-" + name + ".webp";
+    return picture;
   }
-  if (photo) watchLighting(lightPhoto);
+  function lightPhoto({ a, b, t }) {
+    if (photo.closest(".live") || document.documentElement.classList.contains("scene-loading")) return;
+    const layers = a === b || !t ? [a] : [a, b];
+    const frames = layers.map(phase =>
+      photo.querySelector('picture[data-phase="' + phases.get(phase) + '"]') || stillFrame(phase));
+    for (const frame of photo.querySelectorAll("picture")) {
+      if (!frames.includes(frame)) frame.remove();
+    }
+    frames.forEach((frame, i) => {
+      frame.style.opacity = i ? t : 1;
+      if (!frame.parentNode) photo.insertBefore(frame, photo.querySelector(".tip-jar"));
+    });
+  }
+  if (photo) {
+    watchLighting(lightPhoto);
+    document.addEventListener("desk-timeout", () => lightPhoto(lightingAt(new Date())), { once: true });
+  }
 
   const html = document.documentElement.classList;
-  function showPhoto() {
+  const status = document.getElementById("deskStatus");
+  function showPhoto(reason) {
+    if (status && reason) status.textContent = reason;
     html.remove("scene-loading");
     html.add("view-2d");
     if (photo) lightPhoto(lightingAt(new Date()));
@@ -51,33 +83,60 @@
     stage = root.querySelector(".desk"),
     copy = stage.querySelector(".intro");
   const still = matchMedia("(prefers-reduced-motion: reduce)");
-  if (still.matches) return showPhoto();
+
   const minimal = navigator.deviceMemory <= 2 || navigator.hardwareConcurrency <= 2;
   const constrained = lowPowerDevice || navigator.connection?.saveData === true;
   const handheld = matchMedia("(pointer: coarse)").matches;
-  const canvas = document.createElement("canvas");
-  canvas.setAttribute("aria-hidden", "true");
-  const gl = canvas.getContext("webgl2", {
-    antialias: !constrained,
-    alpha: false,
-    powerPreference: "high-performance",
-    preserveDrawingBuffer: false,
-  });
-  if (!gl) return showPhoto();
-  let loading = 2;
+  let canvas, gl;
+  // A browser may still be starting its graphics process after navigation.
+  // Use a fresh canvas for each attempt and let the browser choose the GPU.
+  async function startGraphics() {
+    const attempts = [
+      [0, { antialias: !constrained, alpha: false }],
+      [350, { antialias: false, alpha: false }],
+      [1200, {}],
+    ];
+    for (const [delay, options] of attempts) {
+      if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+      if (html.contains("view-2d")) return;
+      canvas = document.createElement("canvas");
+      canvas.setAttribute("aria-hidden", "true");
+      canvas.addEventListener("webglcontextcreationerror", event => {
+        console.warn("WebGL 2 startup:", event.statusMessage || "No driver details");
+      }, { once: true });
+      try {
+        gl = canvas.getContext("webgl2", options);
+        if (gl && !gl.isContextLost()) {
+          loaded();
+          return;
+        }
+      } catch (error) {
+        console.warn("WebGL 2 startup:", error);
+      }
+    }
+    showPhoto("The browser couldn’t start WebGL 2. Restart the browser and select 3D again. If it persists, check graphics acceleration.");
+  }
+  const loadFailure = "The 3D desk could not load. Showing 2D. Select 3D to retry.";
+  let loading = 3; // Graphics context, engine and phone pages.
+  let disposeScene;
   const loaded = () => {
     if (--loading !== 0) return;
-    if (html.contains("view-2d") || still.matches || !window.DeskEngine || !window.deskPages || typeof makeNoticeboard !== "function") {
-      showPhoto();
+    if (html.contains("view-2d")) return;
+    if (!window.DeskEngine || !window.deskPages || typeof makeNoticeboard !== "function") {
+      showPhoto(loadFailure);
       return;
     }
-    build(window.DeskEngine);
+    build(window.DeskEngine).catch(error => {
+      console.error("3D desk initialization failed", error);
+      try { disposeScene?.(); } finally { showPhoto(loadFailure); }
+    });
   };
+  startGraphics();
   for (const src of ["assets/engine.min.js", "assets/phone-pages.js"]) {
     const script = document.createElement("script");
     script.src = src;
     script.onload = loaded;
-    script.onerror = showPhoto;
+    script.onerror = () => showPhoto(loadFailure);
     document.head.append(script);
   }
 
@@ -805,10 +864,11 @@
     try {
       await Promise.all(images.map((image) => image.decode()));
     } catch {
-      showPhoto();
+      showPhoto(loadFailure);
       return renderer.dispose();
     }
-    if (html.contains("view-2d") || still.matches || gl.isContextLost()) { showPhoto(); return renderer.dispose(); }
+    if (gl.isContextLost()) showPhoto(loadFailure);
+    if (html.contains("view-2d")) return renderer.dispose();
     const notes = document.createElement("aside");
     notes.className = "phone-details";
     notes.innerHTML =
@@ -1367,7 +1427,7 @@
     let idle = 0;
     let pan = null;
     skip.addEventListener("click", (event) => {
-      if (skip.hash !== "#board") return;
+      if (still.matches || skip.hash !== "#board") return;
       event.preventDefault();
       stopSceneMotion();
       if (!pan) pan = { start: performance.now(), source: Math.max(0, last), phase: 0 };
@@ -1418,7 +1478,7 @@
       }
       const from = angles();
       const across = (from.y < -pi / 2) !== (top > boardAt + 2.43 && top < boardAt + 13.45);
-      flight = {
+      flight = still.matches ? null : {
         caption: Number(notes.style.opacity), page: active,
         from, position: camera.position.clone(), zoom: camera.zoom,
         shift: camera.projectionMatrix.elements.slice(8, 10),
@@ -1479,7 +1539,7 @@
       function advance(now) {
         elapsed += Math.min(80, Math.max(0, now - previous));
         previous = now;
-        const t = Math.min(1, elapsed / duration);
+        const t = still.matches ? 1 : Math.min(1, elapsed / duration);
         const eased = t * t * (3 - 2 * t);
         scrollTo({ top: from + (to - from) * eased, behavior: "instant" });
         if (frame) cancelAnimationFrame(frame);
@@ -1925,10 +1985,11 @@
     function queue() {
       if (!frame && !sceneMotion) frame = requestAnimationFrame(draw);
     }
-    function fallback() {
+    function fallback(event) {
+      disposeScene = null;
       canvas.removeEventListener("webglcontextlost", fallback);
       still.removeEventListener("change", fallback);
-      stopSceneLighting();
+      stopSceneLighting?.();
       cancelAnimationFrame(frame);
       stageObserver?.disconnect();
       cancelAnimationFrame(resizing);
@@ -1956,7 +2017,9 @@
       removeEventListener("scroll", onScroll);
       removeEventListener("resize", onResize);
       root.classList.remove("live");
-      showPhoto();
+      showPhoto(event?.type === "webglcontextlost"
+        ? "The browser lost the 3D graphics connection. Showing 2D. Select 3D to retry."
+        : "");
       document.documentElement.classList.remove("light-rendering");
       tip.remove();
       pagePixels.remove();
@@ -1979,14 +2042,16 @@
         resize();
       });
     };
+    let stopSceneLighting;
+    disposeScene = fallback;
     canvas.addEventListener("webglcontextlost", fallback, { once: true });
-    still.addEventListener("change", fallback, { once: true });
+    if (!still.matches) still.addEventListener("change", fallback, { once: true });
     addEventListener("scroll", onScroll, { passive: true });
     addEventListener("resize", onResize);
     html.remove("scene-loading");
     const stageObserver = typeof ResizeObserver === "function" ? new ResizeObserver(onResize) : null;
     stageObserver?.observe(stage);
-    const stopSceneLighting = watchLighting(updateLighting);
+    stopSceneLighting = watchLighting(updateLighting);
     document.addEventListener("visibilitychange", queue);
     resize();
     try {

@@ -2185,26 +2185,11 @@ p {
   overflow: hidden;
 }
 @media (min-width: 881px) {
-  /* Keep the 1280 × 760 desk and its tip target in one coordinate system. */
   #top:not(.live) .desk {
     height: clamp(600px, 100svh, 59.375vw);
-    background: linear-gradient(#ffdab5, #ffc48e 70%, #ffb778 71%, #ffcf99);
-  }
-  .desk-art {
-    right: 0;
-    width: auto;
-    aspect-ratio: 1280 / 760;
   }
   #top:not(.live) .intro { pointer-events: none; }
   #top:not(.live) .intro > * { pointer-events: auto; }
-  .desk-art picture {
-    position: absolute;
-    inset: 0;
-    mask-image: linear-gradient(to right, transparent, black 32%);
-  }
-}
-@media (min-width: 881px) and (max-width: 1010px) {
-  .desk-art { left: -4%; right: auto; }
 }
 .desk-art img {
   position: absolute;
@@ -2213,8 +2198,8 @@ p {
   height: 100%;
 }
 .desk-art .tip-jar {
-  left: 41.8%;
-  top: 72.4%;
+  left: 37%;
+  top: 62%;
   width: 9.5%;
   height: 20%;
 }
@@ -2381,21 +2366,11 @@ details p {
   .intro small {
     margin-inline: auto;
   }
-  .desk-art {
-    position: relative;
-    order: 2;
-    flex: none;
-    height: auto;
-    aspect-ratio: 393 / 430;
-    margin-top: auto;
-    mask-image: linear-gradient(transparent, black 15%);
-  }
-  .desk-art img { height: auto; }
   .desk-art .tip-jar {
-    left: 15%;
-    top: 68%;
+    left: 7%;
+    top: 76%;
     width: 16%;
-    height: 16%;
+    height: 11%;
   }
   .motto h2,
   .questions h2,
@@ -3993,40 +3968,33 @@ html.light-rendering :is(.site-header, .skip-desk, .phone-details, .glass-end) {
   }
 }
 
-/* The still photo is bottom-aligned, with a different lamp position in each crop. */
+/* The baked desk frames already contain the light, shadow and wall color. */
 .desk-art picture {
-  --lamp: 78% 24%;
-  --pool: 65% 83%;
-  --desk-night: 0;
-  --desk-dusk: 0;
-  --desk-morning: 0;
-}
-@media (max-width: 880px) {
-  .desk-art picture {
-    position: absolute;
-    inset: 0;
-    --lamp: 72% 23%;
-    --pool: 48% 85%;
-  }
-}
-.desk-art picture::before,
-.desk-art picture::after {
-  content: "";
   position: absolute;
   inset: 0;
-  z-index: 1;
   pointer-events: none;
 }
-.desk-art picture::before {
-  background:
-    linear-gradient(120deg, rgb(255 220 139 / calc(.36 * var(--desk-morning))), transparent 80%),
-    linear-gradient(150deg, rgb(168 59 73 / calc(.48 * var(--desk-dusk))), rgb(255 128 38 / calc(.22 * var(--desk-dusk))));
+@media (min-width: 881px) and (min-aspect-ratio: 9/5) {
+  .desk-art .tip-jar { left: 38.5%; top: 63%; width: 8.5%; height: 21%; }
 }
-.desk-art picture::after {
-  opacity: var(--desk-night);
-  background: linear-gradient(150deg, #0a153bea, #202851ad);
-  mask-image:
-    radial-gradient(ellipse 24% 48% at var(--lamp), transparent 30%, black),
-    radial-gradient(ellipse 42% 60% at var(--pool), #0003, black);
-  mask-composite: intersect;
+@media (max-width: 880px) {
+  #top:not(.live) .desk::after {
+    content: "";
+    flex: none;
+    height: 116vw;
+  }
+  .desk-art picture { top: -8.4%; }
+}
+
+#deskStatus:not(:empty) {
+  max-width: 420px;
+  margin: 0 auto 12px 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #fff4de;
+  color: #31273a;
+  font: 600 14px/1.4 Manrope, sans-serif;
+}
+@media (max-width: 880px) {
+  #deskStatus:not(:empty) { margin-inline: auto; }
 }
