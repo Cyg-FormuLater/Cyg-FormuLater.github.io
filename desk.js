@@ -1,10 +1,57 @@
 (() => {
-  if (document.documentElement.classList.contains("view-2d")) return;
+  const night = { sun: 0x91baff, power: 0.42, height: 4, sky: 0xc2cffa, fill: 1.04, bounce: 0.68, lamp: 15, glass: 0x101b42, tint: 0.83, plaster: 0.09 };
+  const morning = { sun: 0xffd9a3, power: 2.32, height: 5.2, sky: 0xe2f1ff, fill: 1.75, bounce: 0.86, lamp: 2, glass: 0xffe7b5, tint: 0.14, plaster: 0.24 };
+  const afternoon = { sun: 0xfff2d9, power: 2.05, height: 7.8, sky: 0xecf6ff, fill: 1.72, bounce: 0.84, lamp: 1.6, glass: 0xfff2d9, tint: 0, plaster: 0.22 };
+  const dusk = { sun: 0xffad72, power: 1.8, height: 3.7, sky: 0xffddcf, fill: 1.25, bounce: 0.76, lamp: 8, glass: 0xff925c, tint: 0.32, plaster: 0.17 };
+  const cycle = [[0, night], [5, night], [8, morning], [10, morning],
+    [13, afternoon], [15, afternoon], [17, dusk], [18, night], [24, night]];
+
+  function lightingAt(now) {
+    const hour = now.getHours() + now.getMinutes() / 60;
+    const i = cycle.findIndex(([at]) => at > hour);
+    const [start, a] = cycle[i - 1], [end, b] = cycle[i];
+    const x = (hour - start) / (end - start);
+    return { a, b, t: x * x * (3 - 2 * x) };
+  }
+
+  function watchLighting(draw) {
+    let timer;
+    function refresh() {
+      clearTimeout(timer);
+      if (document.hidden) return;
+      draw(lightingAt(new Date()));
+      timer = setTimeout(refresh, 60000 - Date.now() % 60000);
+    }
+    refresh();
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }
+
+  const photo = document.querySelector(".desk-art picture");
+  function lightPhoto({ a, b, t }) {
+    if (photo.closest(".live")) return;
+    for (const [name, phase] of [["night", night], ["dusk", dusk], ["morning", morning]]) {
+      const weight = (a === phase ? 1 - t : 0) + (b === phase ? t : 0);
+      photo.style.setProperty("--desk-" + name, weight);
+    }
+  }
+  if (photo) watchLighting(lightPhoto);
+
+  const html = document.documentElement.classList;
+  function showPhoto() {
+    html.remove("scene-loading");
+    html.add("view-2d");
+    if (photo) lightPhoto(lightingAt(new Date()));
+  }
+  if (html.contains("view-2d")) return;
   const root = document.querySelector("#top"),
     stage = root.querySelector(".desk"),
     copy = stage.querySelector(".intro");
   const still = matchMedia("(prefers-reduced-motion: reduce)");
-  if (still.matches) return document.documentElement.classList.remove("scene-loading");
+  if (still.matches) return showPhoto();
   const minimal = navigator.deviceMemory <= 2 || navigator.hardwareConcurrency <= 2;
   const constrained = lowPowerDevice || navigator.connection?.saveData === true;
   const handheld = matchMedia("(pointer: coarse)").matches;
@@ -16,12 +63,12 @@
     powerPreference: "high-performance",
     preserveDrawingBuffer: false,
   });
-  if (!gl) return document.documentElement.classList.remove("scene-loading");
+  if (!gl) return showPhoto();
   let loading = 2;
   const loaded = () => {
     if (--loading !== 0) return;
-    if (still.matches || !window.DeskEngine || !window.deskPages || typeof makeNoticeboard !== "function") {
-      document.documentElement.classList.remove("scene-loading");
+    if (html.contains("view-2d") || still.matches || !window.DeskEngine || !window.deskPages || typeof makeNoticeboard !== "function") {
+      showPhoto();
       return;
     }
     build(window.DeskEngine);
@@ -30,7 +77,7 @@
     const script = document.createElement("script");
     script.src = src;
     script.onload = loaded;
-    script.onerror = () => document.documentElement.classList.remove("scene-loading");
+    script.onerror = showPhoto;
     document.head.append(script);
   }
 
@@ -758,10 +805,10 @@
     try {
       await Promise.all(images.map((image) => image.decode()));
     } catch {
-      document.documentElement.classList.remove("scene-loading");
+      showPhoto();
       return renderer.dispose();
     }
-    if (still.matches) { document.documentElement.classList.remove("scene-loading"); return renderer.dispose(); }
+    if (html.contains("view-2d") || still.matches || gl.isContextLost()) { showPhoto(); return renderer.dispose(); }
     const notes = document.createElement("aside");
     notes.className = "phone-details";
     notes.innerHTML =
@@ -786,6 +833,7 @@
     const lab = beam.querySelector(".beam-lab");
     const flashHome = flashStage.parentElement;
     const labHome = lab.parentElement;
+    const labChildren = Array.from(lab.children);
     const labStyle = lab.getAttribute("style");
     const grid = lab.querySelector(".chart-grid");
     const table = lab.querySelector(".span-values");
@@ -956,6 +1004,11 @@
       '<a href="#flashcards">Flashcards</a><a href="#beam">Beam solver</a>';
     stage.append(pageNav);
     flashStage.querySelector("#flashCard").classList.add("flip");
+    function clearMobileLayout() {
+      if (!lab.style.zoom) return;
+      lab.style.zoom = lab.style.left = lab.style.top = "";
+    }
+
     function projectPage(node, parent, origin, dx, dy) {
       parent.updateWorldMatrix(true, false);
       const m = camera.projectionMatrix
@@ -980,10 +1033,25 @@
       // in a flat layer instead of a perspective-transformed scroll container.
       if ((node === lab || node === left || node === right) && !bookView.inert && !flight && !pan) {
         const scale = 1 / c[3];
+        // Lay out the open touch book at screen resolution. Keeping the SVG
+        // grid out of a transformed layer also avoids scaling its clip masks.
+        if (node === lab && handheld && CSS.supports("zoom", "1")) {
+          const zoom = a[0] * scale;
+          if (zoom > 0 && Math.max(Math.abs(a[1]), Math.abs(b[0]),
+              Math.abs(a[0] - b[1])) < a[0] * 0.001) {
+            node.style.transform = "none";
+            node.style.zoom = zoom;
+            node.style.left = c[0] / a[0] + "px";
+            node.style.top = c[1] / a[0] + "px";
+            return;
+          }
+          clearMobileLayout();
+        }
         node.style.transform = "matrix(" +
           [a[0], a[1], b[0], b[1], c[0], c[1]].map(v => v * scale).join(",") + ")";
         return;
       }
+      if (node === lab && handheld) clearMobileLayout();
       node.style.transform =
         "matrix3d(" + [...a, ...b, 0, 0, 1, 0, ...c].join(",") + ")";
     }
@@ -991,9 +1059,8 @@
       wallTour.restore();
       guide.remove();
       right.classList.remove("show-stations");
-      lab.append(...left.children, grid, table);
-      left.remove();
-      right.remove();
+      lab.replaceChildren(...labChildren);
+
       if (labStyle === null) lab.removeAttribute("style");
       else lab.setAttribute("style", labStyle);
       labHome.append(lab);
@@ -1177,21 +1244,7 @@
     const touch = matchMedia("(pointer: coarse)");
     root.classList.add("live");
     document.documentElement.classList.toggle("light-rendering", constrained);
-    const night = { sun: 0x91baff, power: 0.42, height: 4, sky: 0xc2cffa, fill: 1.04, bounce: 0.68, lamp: 15, glass: 0x101b42, tint: 0.83, plaster: 0.09 };
-    const morning = { sun: 0xffd9a3, power: 2.32, height: 5.2, sky: 0xe2f1ff, fill: 1.75, bounce: 0.86, lamp: 2, glass: 0xffe7b5, tint: 0.14, plaster: 0.24 };
-    const afternoon = { sun: 0xfff2d9, power: 2.05, height: 7.8, sky: 0xecf6ff, fill: 1.72, bounce: 0.84, lamp: 1.6, glass: 0xfff2d9, tint: 0, plaster: 0.22 };
-    const dusk = { sun: 0xffad72, power: 1.8, height: 3.7, sky: 0xffddcf, fill: 1.25, bounce: 0.76, lamp: 8, glass: 0xff925c, tint: 0.32, plaster: 0.17 };
-    const cycle = [[0, night], [5, night], [8, morning], [10, morning], [13, afternoon], [15, afternoon], [18, dusk], [20, night], [24, night]];
-    let lightingMinute = -1;
-    function updateLighting() {
-      const now = new Date();
-      const minute = now.getHours() * 60 + now.getMinutes();
-      if (minute === lightingMinute) return;
-      lightingMinute = minute;
-      const hour = minute / 60;
-      const i = cycle.findIndex(([at]) => at > hour);
-      const [start, a] = cycle[i - 1], [end, b] = cycle[i];
-      const t = smooth((hour - start) / (end - start));
+    function updateLighting({ a, b, t }) {
       const mix = key => a[key] + (b[key] - a[key]) * t;
       const oldHeight = sun.position.y;
       const color = key => new T.Color(a[key]).lerp(new T.Color(b[key]), t);
@@ -1826,6 +1879,7 @@
           [0, 0, 2.57 / 682],
         );
       } else if (!bookView.hidden) {
+        if (handheld) clearMobileLayout();
         lab.style.width = "";
         lab.style.opacity = 1;
         lab.style.transform = "";
@@ -1874,9 +1928,7 @@
     function fallback() {
       canvas.removeEventListener("webglcontextlost", fallback);
       still.removeEventListener("change", fallback);
-      document.documentElement.classList.remove("scene-loading");
-      clearInterval(lightTimer);
-      document.removeEventListener("visibilitychange", updateLighting);
+      stopSceneLighting();
       cancelAnimationFrame(frame);
       stageObserver?.disconnect();
       cancelAnimationFrame(resizing);
@@ -1904,6 +1956,7 @@
       removeEventListener("scroll", onScroll);
       removeEventListener("resize", onResize);
       root.classList.remove("live");
+      showPhoto();
       document.documentElement.classList.remove("light-rendering");
       tip.remove();
       pagePixels.remove();
@@ -1930,12 +1983,10 @@
     still.addEventListener("change", fallback, { once: true });
     addEventListener("scroll", onScroll, { passive: true });
     addEventListener("resize", onResize);
-    document.documentElement.classList.remove("scene-loading");
+    html.remove("scene-loading");
     const stageObserver = typeof ResizeObserver === "function" ? new ResizeObserver(onResize) : null;
     stageObserver?.observe(stage);
-    updateLighting();
-    const lightTimer = setInterval(updateLighting, 60000);
-    document.addEventListener("visibilitychange", updateLighting);
+    const stopSceneLighting = watchLighting(updateLighting);
     document.addEventListener("visibilitychange", queue);
     resize();
     try {

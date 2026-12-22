@@ -3980,3 +3980,53 @@ html.light-rendering :is(.site-header, .skip-desk, .phone-details, .glass-end) {
 .book-demo:not(.compact-book) .book-page-front .chart-peak { font-size: 14px; }
 .book-demo:not(.compact-book) .book-page-front .chart-title { font-size: 17px; }
 .book-page-front .chart text { font-size: 16px; }
+
+/* Only the single-page touch book needs these simpler chart clips. */
+@media (pointer: coarse) {
+  .book-demo.project-compact .book-page-front .chart-grid {
+    contain: paint;
+    background: #ffebbf;
+  }
+  .book-demo.project-compact .book-page-front .chart-card {
+    overflow: visible;
+    background: #fff4da;
+  }
+}
+
+/* The still photo is bottom-aligned, with a different lamp position in each crop. */
+.desk-art picture {
+  --lamp: 78% 24%;
+  --pool: 65% 83%;
+  --desk-night: 0;
+  --desk-dusk: 0;
+  --desk-morning: 0;
+}
+@media (max-width: 880px) {
+  .desk-art picture {
+    position: absolute;
+    inset: 0;
+    --lamp: 72% 23%;
+    --pool: 48% 85%;
+  }
+}
+.desk-art picture::before,
+.desk-art picture::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.desk-art picture::before {
+  background:
+    linear-gradient(120deg, rgb(255 220 139 / calc(.36 * var(--desk-morning))), transparent 80%),
+    linear-gradient(150deg, rgb(168 59 73 / calc(.48 * var(--desk-dusk))), rgb(255 128 38 / calc(.22 * var(--desk-dusk))));
+}
+.desk-art picture::after {
+  opacity: var(--desk-night);
+  background: linear-gradient(150deg, #0a153bea, #202851ad);
+  mask-image:
+    radial-gradient(ellipse 24% 48% at var(--lamp), transparent 30%, black),
+    radial-gradient(ellipse 42% 60% at var(--pool), #0003, black);
+  mask-composite: intersect;
+}
