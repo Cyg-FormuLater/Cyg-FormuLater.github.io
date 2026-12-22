@@ -1,5 +1,6 @@
 function makeNoticeboard({
   T,
+  constrained,
   scene,
   stage,
   camera,
@@ -132,7 +133,7 @@ function makeNoticeboard({
     1536,
     1024,
   );
-  box(
+  const windowWall = box(
     side,
     new T.MeshStandardMaterial({
       map: plaster,
@@ -147,9 +148,10 @@ function makeNoticeboard({
     18,
     0.2,
   );
+  windowWall.castShadow = false;
   const ivory = "#fff1cc";
   const palette = ["#9dc7b4", "#efa08e", "#cab6df", "#f5cb71", "#8cbaca"];
-  for (const [x, y] of [[-5.74, 2.58]]) {
+  for (const [x, y] of [[4.35, 2.58]]) {
     box(side, oak, x, y, 0.61, 5.9, 0.17, 1.28);
     for (const delta of [-2.21, 2.21])
       box(side, oak, x + delta, y - 0.34, 0.26, 0.19, 0.7, 0.52);
@@ -181,7 +183,7 @@ function makeNoticeboard({
   }
   box(side, ivory, 0, -4.1, 0.09, 18, 0.5, 0.2);
   box(board, ivory, 0, -9.7, -0.18, 22, 0.5, 0.27);
-  const windowFrame = group(side, 3.33, 4.18, 0.04);
+  const windowFrame = group(side, -3.55, 4.18, 0.04);
   const sky = paint(
     (c, w, h) => {
       const g = c.createLinearGradient(0, 0, 0, h);
@@ -203,7 +205,7 @@ function makeNoticeboard({
     1024,
     1024,
   );
-  mesh(
+  const outside = mesh(
     windowFrame,
     new T.PlaneGeometry(6.45, 7.94),
     new T.MeshBasicMaterial({ map: sky }),
@@ -211,13 +213,16 @@ function makeNoticeboard({
     0,
     0.01,
   );
-  // Darken only the view beyond the glass at local night hours.
+  outside.castShadow = false;
   const nightGlass = mesh(windowFrame, new T.PlaneGeometry(6.44, 7.96),
     new T.MeshBasicMaterial({ color: 0x081426, transparent: true,
       opacity: 0, depthWrite: false }), 0, 0, 0.105);
   nightGlass.renderOrder = 4;
-  function setNight(night) { nightGlass.material.opacity = night ? 0.73 : 0; }
-  setNight(new Date().getHours() >= 18 || new Date().getHours() < 6);
+  function setLighting(color, opacity, plasterGlow) {
+    nightGlass.material.color.copy(color);
+    nightGlass.material.opacity = opacity;
+    windowWall.material.emissiveIntensity = plasterGlow;
+  }
   for (let layer = 0; layer < 3; layer++) {
     const foliage = paint(
       (c, w, h) => {
@@ -337,7 +342,7 @@ function makeNoticeboard({
     }
     ball(windowFrame, oak, sign * 4.45, 4.33, 0.45, 0.15);
   }
-  const cabinet = group(side, -2.85, -4.35, 1.08);
+  const cabinet = group(side, 2.75, -4.35, 1.08);
   for (const y of [0.23, 1.81, 3.5]) box(cabinet, oak, 0, y, 0, 6.8, 0.2, 2.1);
   for (const x of [-3.27, 0, 3.27])
     box(cabinet, oak, x, 1.86, 0, 0.17, 3.34, 2);
@@ -384,13 +389,18 @@ function makeNoticeboard({
   let shownTime = "";
   function refreshClock() {
     const now = new Date();
-    const digits = [now.getHours(), now.getMinutes()]
+    const hour = now.getHours();
+    const period = hour < 12 ? "AM" : "PM";
+    const digits = [hour % 12 || 12, now.getMinutes()]
       .map((n) => String(n).padStart(2, "0"))
       .join("");
-    if (shownTime === digits) return false;
-    shownTime = digits;
+    if (shownTime === digits + period) return false;
+    shownTime = digits + period;
     const c = texture.image.getContext("2d");
     c.clearRect(0, 0, 1024, 512);
+    c.save();
+    c.translate(0, 31);
+    c.scale(0.78, 0.88);
     c.lineCap = "round";
     c.lineWidth = 27;
     const masks = [63, 6, 91, 79, 102, 109, 125, 7, 127, 111];
@@ -415,10 +425,18 @@ function makeNoticeboard({
     }
     c.fillStyle = "#fff2b5";
     for (const y of [187, 325]) c.fillRect(498, y, 29, 34);
+    c.restore();
+    c.save();
+    c.fillStyle = "#fff2b5";
+    c.font = "bold 146px Arial, sans-serif";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillText(period, 890, 260, 208);
+    c.restore();
     texture.needsUpdate = true;
     return true;
   }
-  const plant = group(side, 6.89, -4.35, 2.15);
+  const plant = group(side, 7.55, -4.35, 2.15);
   shadow(plant, 0, 0.02, 0.18, 4.2, 3.64);
   cyl(plant, "#d68e6a", 0, 1.05, 0, 1.22, 2.1, 0.83);
   cyl(plant, "#f6bd97", 0, 2, 0, 1.31, 0.32);
@@ -574,14 +592,14 @@ function makeNoticeboard({
     end.inert = glass < 0.8;
     end.style.opacity = glass;
     end.style.transform = "translateY(" + (1 - glass) * 24 + "px)";
-    if (glass > 0) stage.style.setProperty("--frost", "blur(" + glass * 8 + "px)");
+    if (!constrained && glass > 0) stage.style.setProperty("--frost", "blur(" + glass * 8 + "px)");
     else stage.style.removeProperty("--frost");
     return !glide && !skipping && turn < 0.36;
   }
   return {
     draw,
     refreshClock,
-    setNight,
+    setLighting,
     animate,
     restore() {
       for (const restore of saved) restore();

@@ -358,7 +358,7 @@
       underneath.querySelector('.card-star').classList.toggle('on', starred.has(queued));
     }
     const flip = () => {
-      if (busy) return;
+      if (busy || down) return;
       prepare(1);
       if (!reduce) {
         drag.animate([
@@ -387,8 +387,59 @@
       prepare(1);
     };
 
+    let returning = null;
+    const returnDuration = 460;
+    function startReturn() {
+      if (returning) return;
+      prepare(-1);
+      underneath.style.zIndex = '2';
+      underneath.style.background = 'var(--paper)';
+      const timing = { duration: returnDuration, fill: 'both' };
+      returning = [
+        underneath.animate([
+          { transform: 'translate3d(-112%, -9%, 48px) rotate(-12deg)', opacity: 0, easing: 'ease-out' },
+          { transform: 'translate3d(-74%, -8%, 50px) rotate(-9deg)', opacity: 1, offset: .24, easing: 'cubic-bezier(.22,.62,.28,1)' },
+          { transform: 'translate3d(0, 0, 0) rotate(0deg)', opacity: 1 }
+        ], timing),
+        drag.animate([
+          { transform: 'translateY(0) scale(1)' },
+          { transform: 'translateY(9px) scale(.974)', offset: .78 },
+          { transform: 'translateY(9px) scale(.974)' }
+        ], timing)
+      ];
+      returning.forEach(animation => { animation.pause(); animation.currentTime = 0; });
+    }
+    function clearReturn() {
+      if (!returning) return;
+      returning.forEach(animation => animation.cancel());
+      returning = null;
+      underneath.style.zIndex = '';
+      underneath.style.background = '';
+      prepare(1);
+    }
+    async function finishReturn(commit) {
+      busy = true;
+      if (commit) dismissHint();
+      returning.forEach(animation => {
+        animation.playbackRate = commit ? 1 : -1.6;
+        animation.play();
+      });
+      await Promise.allSettled(returning.map(animation => animation.finished));
+      const previous = queued;
+      clearReturn();
+      if (commit) {
+        index = previous;
+        show();
+      }
+      busy = false;
+    }
+
     const go = async (step) => {
-      if (busy) return;
+      if (busy || down) return;
+      if (step < 0 && !reduce) {
+        startReturn();
+        return finishReturn(true);
+      }
       busy = true;
       dismissHint();
       prepare(step);
@@ -421,11 +472,14 @@
     let moved = false;
     let history = [];
 
+    let startY, vertical;
     scene.addEventListener('pointerdown', (event) => {
-      if (busy || event.button > 0 || event.target.closest('[data-star]')) return;
+      if (busy || down || !event.isPrimary || event.button > 0 || event.target.closest('[data-star]')) return;
       down = true;
       moved = false;
       startX = event.clientX;
+      startY = event.clientY;
+      vertical = false;
       dx = 0;
       history = [[performance.now(), event.clientX]];
       drag.style.transition = 'none';
@@ -433,12 +487,23 @@
     });
     scene.addEventListener('pointermove', (event) => {
       if (!down) return;
+      const dy = Math.abs(event.clientY - startY);
+      if (!moved && dy > 9 && dy > Math.abs(event.clientX - startX)) vertical = true;
+      if (vertical) return;
       dx = event.clientX - startX;
       if (Math.abs(dx) > 8) moved = true;
       const now = performance.now();
       history.push([now, event.clientX]);
       while (history.length > 2 && now - history[0][0] > 100) history.shift();
       if (moved) {
+        if (dx > 0 && !reduce) {
+          drag.style.transform = '';
+          startReturn();
+          const progress = Math.min(.84, dx / Math.max(1, scene.getBoundingClientRect().width));
+          returning.forEach(animation => { animation.currentTime = progress * returnDuration; });
+          return;
+        }
+        clearReturn();
         const step = dx < 0 ? 1 : -1;
         if (queued !== (index + step + deck.length) % deck.length) prepare(step);
         drag.classList.add('is-dragging');
@@ -450,14 +515,17 @@
       down = false;
       drag.classList.remove('is-dragging');
       if (!moved) {
-        if (event.type === 'pointerup') flip();
+        if (!vertical && event.type === 'pointerup') flip();
         return;
       }
       const first = history[0];
       const last = history[history.length - 1];
       const velocity = last[0] > first[0] ? (last[1] - first[1]) / (last[0] - first[0]) : 0;
       const flick = Math.abs(velocity) > 0.5 && Math.abs(dx) > 18 && (velocity < 0) === (dx < 0);
-      if (event.type !== 'pointercancel' && (Math.abs(dx) > 90 || flick)) {
+      const commit = event.type === 'pointerup' && (Math.abs(dx) > 90 || flick);
+      if (returning) {
+        finishReturn(commit);
+      } else if (commit) {
         go(dx < 0 ? 1 : -1);
       } else {
         drag.style.transition = 'transform .3s cubic-bezier(.2,.8,.2,1)';
@@ -614,7 +682,7 @@
         });
       };
       const queueDrift = () => {
-        if (drifting) return;
+        if (drifting || tourPhone.closest("[hidden]")) return;
         drifting = true;
         window.requestAnimationFrame(drift);
       };

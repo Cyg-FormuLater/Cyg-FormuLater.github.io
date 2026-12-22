@@ -3716,7 +3716,6 @@ details p {
 }
 .book-demo.unfolding:not([inert]) .solver-page {
   pointer-events: auto;
-  overflow: auto;
 }
 .book-demo.project-compact:not([inert]) .solver-page:first-child {
   overflow: visible;
@@ -3774,11 +3773,7 @@ details p {
     overflow: clip;
     background: #ffdab9;
   }
-  .live .book-demo.project-compact:not([inert]) .solver-page:last-child {
-    overflow-x: hidden;
-    overflow-y: auto;
-    background: #ffebbf;
-  }
+
 }
 .project-compact .solver-page .probe { bottom: auto; }
 
@@ -3794,7 +3789,6 @@ details p {
 @media (max-width: 880px) {
   html, body { overscroll-behavior-y: none; }
   #top.live, #top.live .desk { overscroll-behavior: contain; }
-  .desk.scene-moving .book-demo .chart-grid { visibility: hidden; }
 }
 
 .paper-demo .scene { touch-action: none; }
@@ -3816,12 +3810,7 @@ details p {
 .key-stations-page h2 { margin: 0; font: 700 28px Manrope, sans-serif; }
 .key-stations-close { padding: 10px 16px; border-radius: 12px; cursor: pointer; }
 .key-stations-page .span-values { width: 100%; overflow-x: auto; }
-@media (min-aspect-ratio: 1/1) and (max-height: 800px) {
-  .book-demo:not(.compact-book) .chart-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
-  }
-  .book-demo:not(.compact-book) .solver-page:last-child { overflow-y: auto; }
-}
+
 .book-demo .solver-page { overflow-x: hidden; }
 
 /* The tour becomes scrollable after the first rendered 3D frame. */
@@ -3842,7 +3831,7 @@ html.scene-loading body::after {
   box-sizing: border-box; border-radius: 9px;
 }
 .book-page-front .chart-grid {
-  flex: 1; min-height: 0; display: grid;
+  display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 6px;
 }
@@ -3850,7 +3839,7 @@ html.scene-loading body::after {
 .book-page-front .chart { flex: 1; min-height: 0; height: 100%; }
 .book-page-front .key-stations-open { flex: none; margin: 0; }
 .book-page-back .key-stations-back { flex: none; padding: 10px; cursor: pointer; }
-.book-page-back .span-values { overflow: auto; }
+.book-page-back .span-values { margin-top: 4px; padding-top: 8px; overflow: visible; }
 @media (max-width: 719px) {
   .book-page-face { padding: 8px; }
   .book-page-front .chart-grid { gap: 4px; }
@@ -3955,3 +3944,39 @@ html.light-rendering :is(.site-header, .skip-desk, .phone-details, .glass-end) {
 }
 .scene-loading .site-header > :not(.view-switch) { visibility: hidden; }
 .scene-loading .to-flat { pointer-events: auto; }
+
+.book-demo .book-page-front {
+  overflow: hidden;
+}
+.book-demo .book-page-front .chart-grid {
+  flex: 1 1 0;
+  min-height: 0;
+  margin: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+.book-demo .book-page-front .chart-card {
+  margin: 0;
+  min-width: 0;
+  min-height: 0;
+}
+.book-demo .book-page-front .chart {
+  flex: 1 1 0;
+  min-height: 0;
+  height: auto;
+  width: 100%;
+}
+.book-demo .book-page-front .chart-card figcaption {
+  display: grid;
+  gap: 2px;
+  justify-content: start;
+  text-align: left;
+  line-height: 1.2;
+  padding-bottom: 5px;
+  margin-bottom: 0;
+}
+.book-page-front .chart-peak { text-align: left; }
+.book-demo:not(.compact-book) .book-page-front .chart-card { padding: 12px 7px; }
+.book-demo:not(.compact-book) .book-page-front .chart-peak { font-size: 14px; }
+.book-demo:not(.compact-book) .book-page-front .chart-title { font-size: 17px; }
+.book-page-front .chart text { font-size: 16px; }

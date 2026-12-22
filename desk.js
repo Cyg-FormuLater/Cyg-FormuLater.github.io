@@ -5,24 +5,32 @@
     copy = stage.querySelector(".intro");
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   if (still.matches) return document.documentElement.classList.remove("scene-loading");
-  const constrained = lowPowerDevice;
+  const minimal = navigator.deviceMemory <= 2 || navigator.hardwareConcurrency <= 2;
+  const constrained = lowPowerDevice || navigator.connection?.saveData === true;
+  const handheld = matchMedia("(pointer: coarse)").matches;
   const canvas = document.createElement("canvas");
   canvas.setAttribute("aria-hidden", "true");
   const gl = canvas.getContext("webgl2", {
     antialias: !constrained,
     alpha: false,
     powerPreference: "high-performance",
-    preserveDrawingBuffer: true,
+    preserveDrawingBuffer: false,
   });
   if (!gl) return document.documentElement.classList.remove("scene-loading");
   let loading = 2;
   const loaded = () => {
-    if (--loading === 0 && !still.matches) build(window.DeskEngine);
+    if (--loading !== 0) return;
+    if (still.matches || !window.DeskEngine || !window.deskPages || typeof makeNoticeboard !== "function") {
+      document.documentElement.classList.remove("scene-loading");
+      return;
+    }
+    build(window.DeskEngine);
   };
   for (const src of ["assets/engine.min.js", "assets/phone-pages.js"]) {
     const script = document.createElement("script");
     script.src = src;
     script.onload = loaded;
+    script.onerror = () => document.documentElement.classList.remove("scene-loading");
     document.head.append(script);
   }
 
@@ -32,7 +40,7 @@
       context: gl,
       antialias: !constrained,
     });
-    renderer.shadowMap.enabled = !constrained;
+    renderer.shadowMap.enabled = !minimal;
     renderer.shadowMap.type = T.PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
@@ -72,11 +80,11 @@
       const path = new T.CatmullRomCurve3(points.map((a) => new V(...a)));
       return mesh(p, new T.TubeGeometry(path, constrained ? 16 : 32, r, constrained ? 6 : 10), c, 0, 0, 0);
     }
-    function paint(draw, w = 1024, h = 512) {
+    function paint(draw, w = 1024, h = 512, options) {
       const bitmap = document.createElement("canvas");
       bitmap.width = w;
       bitmap.height = h;
-      const ctx = bitmap.getContext("2d");
+      const ctx = bitmap.getContext("2d", options);
       draw(ctx, w, h);
       const map = new T.CanvasTexture(bitmap);
       map.colorSpace = T.SRGBColorSpace;
@@ -127,7 +135,9 @@
     const brass = finish("#e6ba84", 0.002, 0.3, 0.47);
     const enamel = finish("#acc594", 0.004, 0.44, 0.08);
     const sun = place(scene, new T.DirectionalLight(0xffedd1, 1.76), 7, 8, 4);
-    sun.castShadow = true;
+    sun.target.position.set(0, 0, 0.45);
+    scene.add(sun.target);
+    sun.castShadow = !minimal;
     Object.assign(sun.shadow.camera, {
       left: -8,
       right: 10,
@@ -136,26 +146,22 @@
       near: 0.1,
       far: 30,
     });
-    sun.shadow.mapSize.set(1536, 1536);
+    const shadowSize = constrained ? 768 : handheld ? 1024 : 1536;
+    sun.shadow.mapSize.set(shadowSize, shadowSize);
     sun.shadow.normalBias = 0.009;
-    sun.shadow.radius = 15;
-    scene.add(new T.HemisphereLight(0xfff4ed, 0xffb18e, 1.62));
-    place(scene, new T.DirectionalLight(0xffdbab, 1.12), -3, 4, -6);
+    sun.shadow.radius = constrained ? 1.5 : 3;
+    const ambient = new T.HemisphereLight(0xfff4ed, 0xffb18e, 1.62);
+    scene.add(ambient);
+    const bounce = place(scene, new T.DirectionalLight(0xffdbab, 1), 3, 4, 5);
     const wall = paint(
       (c, w, h) => {
-        const base = c.createLinearGradient(0, h, w, 0);
-        base.addColorStop(0, "#ffb57d");
-        base.addColorStop(0.43, "#ffceb0");
-        base.addColorStop(1, "#bb7866");
+        const base = c.createLinearGradient(0, h * 0.65, w, h * 0.35);
+        base.addColorStop(0, "#ae7064");
+        base.addColorStop(0.48, "#efad8a");
+        base.addColorStop(1, "#ffdfb0");
         c.fillStyle = base;
         c.fillRect(0, 0, w, h);
-        c.save();
-        c.filter = "blur(34px)";
-        c.translate(330, 200);
-        c.rotate(0.61);
-        c.fillStyle = "#ffeaafaa";
-        for (let i = -2; i < 3; i++) c.fillRect(i * 493, -520, 399, 1220);
-        c.restore();
+
         const shade = c.createLinearGradient(0, h - 150, 0, h);
         shade.addColorStop(0, "#ad5c3000");
         shade.addColorStop(1, "#a7542a63");
@@ -174,12 +180,26 @@
     wall.repeat.set(42 / 18, 14.625 / 10.125);
     wall.offset.y = -4.5 / 10.125;
     wall.offset.x = (1 - wall.repeat.x) / 2;
-    mesh(
+    const windowPattern = paint((c, w, h) => {
+      const light = c.createLinearGradient(w * 0.3, 0, w * 0.93, 0);
+      light.addColorStop(0, "#000000");
+      light.addColorStop(0.43, "#935132");
+      light.addColorStop(1, "#fff0bc");
+      c.fillStyle = light;
+      c.fillRect(0, 0, w, h);
+      c.filter = "blur(10px)";
+      c.fillStyle = "rgba(45,16,12,0.65)";
+      c.transform(1, 0, -0.98, 1, 0, 0);
+      for (const x of [760, 1090, 1420]) c.fillRect(x, -30, 45, h + 60);
+    }, 1024, 576);
+    windowPattern.repeat.copy(wall.repeat);
+    windowPattern.offset.copy(wall.offset);
+    const backWall = mesh(
       scene,
       new T.PlaneGeometry(42, 14.625),
       new T.MeshStandardMaterial({
         map: wall,
-        emissiveMap: wall,
+        emissiveMap: windowPattern,
         emissive: 0xffffff,
         emissiveIntensity: 0.29,
       }),
@@ -211,6 +231,7 @@
       },
       2048,
       1024,
+      { willReadFrequently: true },
     );
     wood.repeat.set(1, 1);
     wood.wrapS = wood.wrapT = 1000;
@@ -231,7 +252,8 @@
       0.1,
     );
     function shadow(p, x, y, z, w, d) {
-      const s = label(p, x, y, z, w, d, (c) => {
+      const spread = minimal && p !== scene && y >= 0 ? 1.5 : 1;
+      const s = label(p, x - w * (spread - 1) * 0.4, y, z, w * spread, d, (c) => {
         c.scale(2, 1);
         const g = c.createRadialGradient(256, 256, 0, 256, 256, 256);
         g.addColorStop(0, "#532111cc");
@@ -252,8 +274,8 @@
     }
     const sunlight = label(scene, 0.75, 0.006, 1.82, 12.95, 8.42, (c) => {
       c.filter = "blur(13px)";
-      c.transform(1, -0.18, 0.48, 1, 45, 112);
-      c.fillStyle = "#ffeda74d";
+      c.transform(1, -0.14, 0.35, 1, 285, 120);
+      c.fillStyle = "#ffeda737";
       for (const u of [0, 372])
         for (const v of [0, 225]) c.fillRect(u, v, 332, 194);
     });
@@ -440,7 +462,7 @@
       0.18,
       0.31,
     );
-    place(shade, new T.PointLight(0xffcd7d, 3.1, 4), 0, -1.4, 0);
+    const lampLight = place(shade, new T.PointLight(0xffcc86, 3.1, 8), 0, -1.4, 0);
 
     function pencil(p, color, x, y, z, tilt) {
       const pen = group(p, x, y, z);
@@ -747,7 +769,7 @@
     const [counter, title, body] = notes.children;
     const [back, next] = notes.querySelectorAll("button");
     const skip = document.createElement("a");
-    skip.href = "#features";
+    skip.href = "#board";
     skip.className = "skip-desk";
     skip.textContent = "Skip tour ↓";
     stage.append(notes, skip);
@@ -756,8 +778,7 @@
       endPhone = tourStart + step * pages.length,
       flashAt = endPhone + 1.42,
       bookAt = flashAt + 3.25,
-      probeTravel = 2.35,
-      boardAt = bookAt + probeTravel + 0.38,
+      boardAt = bookAt + 0.6,
       length = boardAt + 15.65;
     const flash = document.querySelector("#flashcards");
     const beam = document.querySelector("#beam");
@@ -765,6 +786,7 @@
     const lab = beam.querySelector(".beam-lab");
     const flashHome = flashStage.parentElement;
     const labHome = lab.parentElement;
+    const labStyle = lab.getAttribute("style");
     const grid = lab.querySelector(".chart-grid");
     const table = lab.querySelector(".span-values");
     const tableHome = document.createElement("button");
@@ -778,7 +800,6 @@
     const chartFace = document.createElement("div");
     chartFace.className = "book-page-face book-page-front";
     chartFace.append(grid, tableHome);
-    grid.querySelectorAll("svg.chart").forEach(svg => svg.setAttribute("preserveAspectRatio", "none"));
     const stationsFace = document.createElement("div");
     stationsFace.className = "book-page-face book-page-back";
     stationsFace.append(pageBack, table);
@@ -844,7 +865,7 @@
       turning = true;
       turningLeaf.inert = stationsFace.inert = true;
       right.classList.add("turning");
-      const timing = { duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 820, easing: "cubic-bezier(.32,.08,.55,1)",
+      const timing = { duration: still.matches ? 0 : constrained ? 520 : 820, easing: "cubic-bezier(.32,.08,.55,1)",
         direction: open ? "normal" : "reverse", fill: "both" };
       const motion = [chartFace.animate(faceFrames, timing),
         leafReverse.animate(curlFrames, timing), pageShade.animate(shadeFrames, timing)];
@@ -883,13 +904,11 @@
     const bookView = document.createElement("div");
     bookView.className = "book-demo";
     bookView.append(lab);
-    const slider = lab.querySelector("#probeSlider");
     const guide = document.createElement("p");
     guide.className = "probe-guide";
-    guide.textContent = "Scroll or drag to move the probe";
+    guide.textContent = "Drag the slider to move the probe";
     left.querySelector(".probe-scale").after(guide);
-    let lastProbe = -1,
-      previousBookReady = false;
+    let previousBookReady = false;
     for (const panel of [bookView, cardView]) {
       stage.append(panel);
       panel.hidden = true;
@@ -907,6 +926,7 @@
     }
     const wallTour = makeNoticeboard({
       T,
+      constrained,
       scene,
       stage,
       camera,
@@ -971,11 +991,11 @@
       wallTour.restore();
       guide.remove();
       right.classList.remove("show-stations");
-      grid.querySelectorAll("svg.chart").forEach(svg => svg.removeAttribute("preserveAspectRatio"));
       lab.append(...left.children, grid, table);
       left.remove();
       right.remove();
-      lab.style.width = "";
+      if (labStyle === null) lab.removeAttribute("style");
+      else lab.setAttribute("style", labStyle);
       labHome.append(lab);
       flashHome.prepend(flashStage);
       flash.hidden = beam.hidden = false;
@@ -998,13 +1018,18 @@
     oldTour.hidden = true;
     const marker = document.createElement("span");
     marker.id = "phone-tour";
-    marker.style.top = 100 * tourStart + "dvh";
+    marker.style.top = 100 * tourStart + "svh";
     root.prepend(marker);
     link.href = "#phone-tour";
     let active = -1;
     // Anchor distances stay in small viewport units as Chrome's toolbar moves.
     const unit = () => (root.getBoundingClientRect().height - stage.clientHeight) / length;
     function seek(index) {
+      if (sceneMotion) return;
+      if (stepped && index < pages.length) {
+        stepScene(Math.sign(index - active));
+        return;
+      }
       if (index >= pages.length) {
         flyTo(flashMark, "#flashcards");
         return;
@@ -1052,6 +1077,16 @@
         textureChanged = true;
         queue();
       }, 160);
+    }
+    function syncPhonePixels() {
+      const next = glass.map.image;
+      if (pagePixels === next) return;
+      next.className = "phone-pixels";
+      next.setAttribute("aria-hidden", "true");
+      next.style.cssText = pagePixels.style.cssText;
+      next.hidden = pagePixels.hidden;
+      pagePixels.replaceWith(next);
+      pagePixels = next;
     }
     function screen(position, wake) {
       const index = Math.floor(position),
@@ -1102,7 +1137,12 @@
       ctx.restore();
       surface.needsUpdate = true;
     }
-    const dust = Array.from({ length: constrained ? 0 : 24 }, () => {
+    if (constrained) {
+      for (const moving of [phone, volume, book, card]) {
+        moving.traverse(obj => { obj.castShadow = false; });
+      }
+    }
+    const dust = Array.from({ length: constrained ? 0 : handheld ? 8 : 24 }, () => {
       const mat = new T.MeshBasicMaterial({
         color: 0xfff8ce,
         transparent: true,
@@ -1129,7 +1169,6 @@
       return new V(.46 * Math.cos(angle), i < 16 ? 0 : 1, .46 * Math.sin(angle));
     });
     const rimPoint = new V();
-    // Composite the original page pixels independently of WebGL's adaptive resolution.
     let pagePixels = surface.image;
     pagePixels.className = "phone-pixels";
     pagePixels.hidden = true;
@@ -1138,14 +1177,44 @@
     const touch = matchMedia("(pointer: coarse)");
     root.classList.add("live");
     document.documentElement.classList.toggle("light-rendering", constrained);
-    function updateNight() {
-      const hour = new Date().getHours();
-      const night = hour >= 18 || hour < 6;
-      wallTour.setNight(night);
+    const night = { sun: 0x91baff, power: 0.42, height: 4, sky: 0xc2cffa, fill: 1.04, bounce: 0.68, lamp: 15, glass: 0x101b42, tint: 0.83, plaster: 0.09 };
+    const morning = { sun: 0xffd9a3, power: 2.32, height: 5.2, sky: 0xe2f1ff, fill: 1.75, bounce: 0.86, lamp: 2, glass: 0xffe7b5, tint: 0.14, plaster: 0.24 };
+    const afternoon = { sun: 0xfff2d9, power: 2.05, height: 7.8, sky: 0xecf6ff, fill: 1.72, bounce: 0.84, lamp: 1.6, glass: 0xfff2d9, tint: 0, plaster: 0.22 };
+    const dusk = { sun: 0xffad72, power: 1.8, height: 3.7, sky: 0xffddcf, fill: 1.25, bounce: 0.76, lamp: 8, glass: 0xff925c, tint: 0.32, plaster: 0.17 };
+    const cycle = [[0, night], [5, night], [8, morning], [10, morning], [13, afternoon], [15, afternoon], [18, dusk], [20, night], [24, night]];
+    let lightingMinute = -1;
+    function updateLighting() {
+      const now = new Date();
+      const minute = now.getHours() * 60 + now.getMinutes();
+      if (minute === lightingMinute) return;
+      lightingMinute = minute;
+      const hour = minute / 60;
+      const i = cycle.findIndex(([at]) => at > hour);
+      const [start, a] = cycle[i - 1], [end, b] = cycle[i];
+      const t = smooth((hour - start) / (end - start));
+      const mix = key => a[key] + (b[key] - a[key]) * t;
+      const oldHeight = sun.position.y;
+      const color = key => new T.Color(a[key]).lerp(new T.Color(b[key]), t);
+      sun.position.set(11, mix("height"), 2.7);
+      sun.color.copy(color("sun"));
+      sun.intensity = mix("power");
+      ambient.color.copy(color("sky"));
+      ambient.intensity = mix("fill");
+      bounce.intensity = mix("bounce");
+      lampLight.intensity = mix("lamp");
+      halo.material.opacity = 0.22 + lampLight.intensity * 0.052;
+      const daylight = Math.max(0, (sun.intensity - night.power) / (morning.power - night.power));
+      sunlight.material.opacity = daylight;
+      sunlight.material.color.copy(sun.color);
+      backWall.material.emissive.copy(sun.color);
+      backWall.material.emissiveIntensity = 0.44 * daylight;
+      wallTour.setLighting(color("glass"), mix("tint"), mix("plaster"));
+      fixedPhone = previousBookReady = false;
+      if (oldHeight !== sun.position.y) renderer.shadowMap.needsUpdate = true;
+      textureChanged = true;
+      queue();
     }
-    updateNight();
-    const nightTimer = setInterval(updateNight, 60000);
-    let mobile,
+    let stepped = false, lastUnit = 0, mobile,
       screenY,
       phoneShift,
       frame = 0,
@@ -1155,22 +1224,13 @@
       portrait,
       offset,
       aspect;
-    let motionQuality = constrained ? .72 : 1;
-    let quality = motionQuality,
-      sized = "",
+    let sized = "",
       viewW = 0,
       viewH = 0;
-    function applySize(settled = false) {
-      // Resize only the drawing buffer. CSS and the interactive overlays
-      // stay in viewport coordinates, even during a low-resolution pass.
-      // Supersample still frames to smooth silhouettes even when the
-      // low-power WebGL context has no multisample antialiasing.
+    function applySize() {
       const pixels = viewW * viewH;
-      const motionRatio = Math.min(devicePixelRatio, constrained ? 1.25 : 2,
-        Math.sqrt((constrained ? 650000 : 3200000) / pixels)) * motionQuality;
-      const stillRatio = Math.min(Math.max(devicePixelRatio, 1.5),
+      const ratio = Math.min(Math.max(devicePixelRatio, 1.5),
         Math.sqrt((constrained ? 3200000 : 8300000) / pixels));
-      const ratio = settled ? stillRatio : motionRatio;
       const width = Math.max(1, Math.round(viewW * ratio));
       const height = Math.max(1, Math.round(viewH * ratio));
       if (canvas.width !== width || canvas.height !== height)
@@ -1181,18 +1241,26 @@
         h = stage.clientHeight;
       const key = w + "x" + h + "@" + devicePixelRatio + "/" + copy.offsetHeight;
       if (key === sized) return;
+      const nextUnit = unit();
+      if (lastUnit && (stepped || touch.matches || w < 560 || w / h < 0.92) && Math.abs(lastUnit - nextUnit) > 0.5 && last >= 0) {
+        const destination = sceneTarget ?? last * length;
+        stopSceneMotion();
+        resetTouch();
+        scrollTo({ top: scrollY + root.getBoundingClientRect().top + destination * nextUnit, behavior: "instant" });
+      }
+      lastUnit = nextUnit;
       sized = key;
       viewW = w;
       viewH = h;
       portrait = w <= 880 && h > 510;
       aspect = w / h;
-      quality = motionQuality;
       applySize();
       camera.aspect = aspect;
       const distance = portrait
         ? Math.max(16, 9.9 / aspect)
         : Math.max(9.35, 16.6 / aspect);
       const center = portrait ? 1.48 : 0;
+      renderer.shadowMap.needsUpdate = true;
       jar.position.x = portrait ? -0.56 : -0.82;
       offset = portrait
         ? Math.max(0.18, Math.min(0.33, (copy.offsetHeight / h) * 0.48))
@@ -1205,9 +1273,10 @@
           0.45,
         );
       mobile = w < 560 || aspect < 0.92;
+      stepped = mobile || touch.matches;
       stage.classList.toggle("stack-phone", mobile);
       const topSpace = h < 540 ? 81 : 99;
-      const bottomSpace = mobile ? (h <= 620 ? 203 : 236) : 24;
+      const bottomSpace = mobile ? (h <= 620 ? 203 : 236) : (w < 900 ? 60 : 24);
       const fraction = Math.min(
         (h - topSpace - bottomSpace) / h,
         aspect * (mobile ? 1.51 : 0.83),
@@ -1234,6 +1303,7 @@
       ]);
       last = -1;
       previousBookReady = false;
+      fixedPhone = false;
       queue();
     }
     const clamp = (t) => Math.max(0, Math.min(1, t));
@@ -1246,6 +1316,7 @@
     skip.addEventListener("click", (event) => {
       if (skip.hash !== "#board") return;
       event.preventDefault();
+      stopSceneMotion();
       if (!pan) pan = { start: performance.now(), source: Math.max(0, last), phase: 0 };
       queue();
     });
@@ -1264,7 +1335,7 @@
       addEventListener(type, cancelPan, { passive: true });
     const boardMark = stop("board", boardAt + 3.86);
     // One gesture completes one chapter, including the camera path between chapters.
-    const swipeStops = [0, 1.92, ...tourMarks.map(el => parseFloat(el.style.top) / 100),
+    const swipeStops = [0, ...tourMarks.map(el => parseFloat(el.style.top) / 100),
       flashAt + 0.24, bookAt + 0.18,
       ...["features", "faq", "library", "contact"]
         .map(id => parseFloat(document.getElementById(id).style.top) / 100)];
@@ -1286,6 +1357,7 @@
       flyTo(dest, anchor.hash);
     }
     function flyTo(dest, hash) {
+      stopSceneMotion();
       const top = dest === root ? 0 : parseFloat(dest.style.top) / 100;
       if (!flight && !pan && Math.abs(last * length - top) < 0.002) {
         if (location.hash !== hash) history.pushState(null, "", hash);
@@ -1302,7 +1374,7 @@
         open: hinge.rotation.z / pi,
         card: card.rotation.y, scale: volume.scale.z,
         start: performance.now(), phase: 0, across,
-        duration: constrained ? (across ? 1100 : 750) : across ? 3300 : dest === flashMark ? 2200 : 1850,
+        duration: across ? 3300 : dest === flashMark ? 2200 : 1850,
       };
       pan = null;
       velocity = 0;
@@ -1329,10 +1401,16 @@
     // On narrow screens one gesture advances one scene stop. This prevents
     // momentum and large wheel deltas from skipping the phone, solver or papers.
     let gestureStart = null, gestureStartX = null, sceneMotion = 0;
+    let sceneTarget = null;
+    function stopSceneMotion() {
+      if (sceneMotion) cancelAnimationFrame(sceneMotion);
+      sceneMotion = 0;
+      sceneTarget = null;
+    }
     const freeScroll = target => target.closest(
-      ".site-header, .paper-demo .scene, .key-stations-page, input, button, a, details, .chart-card");
+      ".site-header, .key-stations-page, input:not(#probeSlider)");
     function stepScene(direction) {
-      if (!mobile || !direction || sceneMotion || !root.classList.contains("live")) return;
+      if (!stepped || !direction || sceneMotion || !root.classList.contains("live")) return;
       interruptFlight();
       const origin = root.getBoundingClientRect().top + scrollY;
       const position = (scrollY - origin) / unit();
@@ -1340,20 +1418,23 @@
         ? swipeStops.find(stop => stop > position + 0.12)
         : swipeStops.findLast(stop => stop < position - 0.12);
       if (next === undefined) return;
+      sceneTarget = next;
       const from = scrollY, to = origin + next * unit();
       const span = Math.abs(next - position);
-      const duration = constrained ? Math.min(950, 400 + span * 150) :
-        span > 5 ? 4300 : span > 2 ? 2000 : span > 0.8 ? 1050 : 540;
-      const start = performance.now();
-      stage.classList.add("scene-moving");
+      const duration = Math.min(4600, 950 + 620 * span);
+      let previous = performance.now(), elapsed = 0;
       function advance(now) {
-        const t = Math.min(1, (now - start) / duration);
+        elapsed += Math.min(80, Math.max(0, now - previous));
+        previous = now;
+        const t = Math.min(1, elapsed / duration);
         const eased = t * t * (3 - 2 * t);
         scrollTo({ top: from + (to - from) * eased, behavior: "instant" });
+        if (frame) cancelAnimationFrame(frame);
+        draw(now, t === 1 ? next : position + (next - position) * eased);
         if (t < 1) sceneMotion = requestAnimationFrame(advance);
         else {
+          sceneTarget = null;
           sceneMotion = 0;
-          stage.classList.remove("scene-moving");
           last = -1;
           queue();
         }
@@ -1361,30 +1442,60 @@
       sceneMotion = requestAnimationFrame(advance);
     }
     function onSceneWheel(event) {
-      if (!mobile || freeScroll(event.target) ||
+      if (!stepped || event.ctrlKey || !event.deltaY || freeScroll(event.target) ||
           root.getBoundingClientRect().bottom <= 0 || root.getBoundingClientRect().top >= innerHeight) return;
       event.preventDefault();
       stepScene(Math.sign(event.deltaY));
     }
+    const probe = lab.querySelector("#probeSlider");
+    let probeTouch = false, axis = null;
+    function resetTouch() {
+      gestureStart = gestureStartX = axis = null;
+      probeTouch = false;
+    }
+    function moveProbe(x) {
+      const box = probe.getBoundingClientRect();
+      if (!box.width || !probe.offsetWidth) return;
+      const radius = 13 * box.width / probe.offsetWidth;
+      const value = Math.round(clamp((x - box.left - radius) / Math.max(1, box.width - 2 * radius)) * Number(probe.max));
+      if (value === Number(probe.value)) return;
+      probe.value = value;
+      probe.dispatchEvent(new Event("input", { bubbles: true }));
+    }
     function onSceneTouchStart(event) {
-      if (!mobile || freeScroll(event.target)) return;
+      resetTouch();
+      if (!stepped || !root.classList.contains("live") || event.touches.length !== 1 || freeScroll(event.target)) return;
+      probeTouch = event.target === probe;
+      if (probeTouch) event.preventDefault();
       gestureStart = event.touches[0]?.clientY ?? null;
       gestureStartX = event.touches[0]?.clientX ?? null;
     }
     function onSceneTouchMove(event) {
-      if (gestureStart !== null && root.getBoundingClientRect().bottom > 0)
-        event.preventDefault();
+      if (gestureStart === null || event.touches.length !== 1) return;
+      if (event.cancelable) event.preventDefault();
+      if (!probeTouch) return;
+      const {clientX, clientY} = event.touches[0];
+      const dx = Math.abs(clientX - gestureStartX);
+      const dy = Math.abs(clientY - gestureStart);
+      if (!axis && Math.max(dx, dy) > 9) axis = dx > dy * 1.3 ? "x" : "y";
+      if (axis === "x") moveProbe(clientX);
     }
     function onSceneTouchEnd(event) {
       if (gestureStart === null) return;
       const movement = gestureStart - (event.changedTouches[0]?.clientY ?? gestureStart);
       const sideways = (event.changedTouches[0]?.clientX ?? gestureStartX) - gestureStartX;
-      gestureStart = gestureStartX = null;
-      if (Math.abs(movement) > 24 && Math.abs(movement) > Math.abs(sideways) * 1.2)
+      const adjust = probeTouch && (axis === "x" || (!axis && Math.abs(movement) < 10));
+      resetTouch();
+      if (adjust) {
+        moveProbe(event.changedTouches[0].clientX);
+        return;
+      }
+      if (Math.abs(movement) > 42 && Math.abs(movement) > Math.abs(sideways) * 1.2)
         stepScene(Math.sign(movement));
     }
     addEventListener("wheel", onSceneWheel, { passive: false });
-    addEventListener("touchstart", onSceneTouchStart, { passive: true });
+    addEventListener("touchstart", onSceneTouchStart, { passive: false });
+    addEventListener("touchcancel", resetTouch);
     addEventListener("touchmove", onSceneTouchMove, { passive: false });
     addEventListener("touchend", onSceneTouchEnd, { passive: true });
 
@@ -1414,9 +1525,10 @@
       return camera.rotation.y < -pi / 2;
     }
 
+    let fixedPhone = false, shadowLift = -1;
     let previousTime = 0,
       velocity = 0;
-    function draw(time) {
+    function draw(time, swipePosition) {
       frame = 0;
       clearTimeout(idle);
       if (flight) {
@@ -1447,9 +1559,11 @@
       const rect = root.getBoundingClientRect();
       if (document.hidden || rect.bottom <= 0 || rect.top >= innerHeight)
         return;
-      const progress =
-        clamp(-rect.top / (rect.height - stage.clientHeight)) * length;
-      const target =
+      const range = rect.height - viewH;
+      const rawProgress = clamp(-rect.top / range) * length;
+      const progress = stepped && Math.abs(rawProgress - tourStart) * range <= length
+        ? tourStart : rawProgress;
+      const target = swipePosition !== undefined ? swipePosition / length :
         (progress <= tourStart || progress >= endPhone
           ? progress
           : tourStart +
@@ -1489,8 +1603,8 @@
       const timeChanged = inRoom && wallTour.refreshClock();
       const roomDistance = pan ? 1.18 + 2.68 * pan.phase : t * length - boardAt;
       const depart = pan ? smooth(pan.phase / 0.34) : 0;
-      const breeze = !constrained && wallTour.animate(time, roomDistance);
-      if (breeze && !frame) {
+      const breeze = !constrained && (!handheld || last !== t) && wallTour.animate(time, roomDistance);
+      if (breeze && !handheld && !frame) {
         clearTimeout(idle);
         idle = setTimeout(queue, 36);
       }
@@ -1499,7 +1613,7 @@
       textureChanged = false;
       const changed = !!flight || !!pan || last !== t;
       last = t;
-      const distance = t * length;
+      const distance = swipePosition ?? (stepped && !pan && progress === tourStart ? tourStart : t * length);
       const blend = flight ? smooth(flight.phase) : 1;
       const arrive = flight ? smooth((flight.phase - 0.65) / 0.35) : 1;
       const propBlend = flight?.across
@@ -1520,6 +1634,12 @@
           ),
           wake,
         );
+      const phoneOnly = stepped && wake === 1 && !flight && !pan && distance >= tourStart && distance <= endPhone;
+      if (fixedPhone && phoneOnly) {
+        syncPhonePixels();
+        return;
+      }
+      fixedPhone = phoneOnly;
       const travel = approach - (0.25 * Math.sin(approach * 6 * pi)) / (6 * pi);
       const fade = Math.max(1 - arrive, depart, smooth(approach * 6));
       copy.style.opacity = 1 - fade;
@@ -1548,11 +1668,12 @@
       const unfolding = open > 0.51 && distance < bookAt;
       bookView.inert = !bookReady;
       pageNav.hidden = !!flight || !!pan || distance < 0.12 || distance > endPhone + 0.02;
-      skip.href = distance > flashAt - 0.01 ? "#features" : "#board";
-      skip.textContent =
-        distance > flashAt - 0.01 ? "Features ↓" : "Skip tour ↓";
-      const w = stage.clientWidth,
-        h = stage.clientHeight;
+      const skipTarget = distance > flashAt - 0.01 ? "#features" : "#board";
+      if (skip.getAttribute("href") !== skipTarget) {
+        skip.href = skipTarget;
+        skip.textContent = skipTarget === "#features" ? "Features ↓" : "Skip tour ↓";
+      }
+      const w = viewW, h = viewH;
       const single = (w < 720 && aspect < 1.22) || aspect < 0.88;
       const flashHeight = Math.min(Math.max(178, h - 220), w * 1.05, 525);
       const bookHeight = Math.min(
@@ -1589,16 +1710,6 @@
       shadeBook.visible = open > 0.9;
 
       cardView.style.setProperty("--card-height", flashHeight + "px");
-      if (bookReady || unfolding) {
-        const tick = Math.round(
-          1000 * clamp((distance - bookAt - 0.09) / probeTravel),
-        );
-        if (lastProbe !== tick || (unfolding && slider.value !== "0")) {
-          lastProbe = tick;
-          slider.value = tick;
-          slider.dispatchEvent(new Event("input", { bubbles: true }));
-        }
-      }
       const cardEye = 0.169 + (1.75 * h) / (flashHeight * 0.57349);
       const beamEye = 0.224 + (stretch * 2.57 * h) / (bookHeight * 0.57349);
       const follow = smooth((distance - flashAt - 0.72) / 1.82);
@@ -1621,7 +1732,7 @@
 
       halo.quaternion.copy(camera.quaternion);
       const clock = time * 0.001;
-      if (dust.length && approach < 1 && !frame) idle = setTimeout(queue, 55);
+      if (dust.length && !handheld && approach < 1 && !frame) idle = setTimeout(queue, 55);
       for (const { speck, x, y, z, phase } of dust) {
         speck.visible = approach < 1;
         speck.position.set(
@@ -1665,14 +1776,7 @@
         tip.style.width = (maxX - minX) * w / 2 + "px";
         tip.style.height = (maxY - minY) * h / 2 + "px";
       }
-      // Use the full-resolution PNG when it has finished decoding.
-      if (pagePixels !== glass.map.image) {
-        const nextPixels = glass.map.image;
-        nextPixels.className = "phone-pixels";
-        nextPixels.setAttribute("aria-hidden", "true");
-        pagePixels.replaceWith(nextPixels);
-        pagePixels = nextPixels;
-      }
+      syncPhonePixels();
       pagePixels.hidden = !(wake === 1 && !flight && !pan);
       if (!pagePixels.hidden) {
         display.updateWorldMatrix(true, false);
@@ -1680,10 +1784,10 @@
           .applyMatrix4(display.matrixWorld).project(camera);
         const tl = corner(-1), br = corner(1);
         Object.assign(pagePixels.style, {
-          left: (1 + tl.x) * w / 2 + "px",
-          top: (1 - tl.y) * h / 2 + "px",
-          width: (br.x - tl.x) * w / 2 + "px",
-          height: (tl.y - br.y) * h / 2 + "px",
+          left: (1 + tl.x) * 50 + "%",
+          top: (1 - tl.y) * 50 + "%",
+          width: (br.x - tl.x) * 50 + "%",
+          height: (tl.y - br.y) * 50 + "%",
         });
       }
       cardView.hidden = flight ? take > 0.35 : roomDistance > 2.1 || (take > 0.35 && roomDistance <= 0 && !pan);
@@ -1752,70 +1856,29 @@
         return;
       previousBookReady = !flight && bookReady && distance < boardAt;
       if (
-        changed &&
-        (flight || approach < 1 || (distance >= endPhone && distance < boardAt + 1))
-      )
+        !constrained && changed &&
+        (flight || lift !== shadowLift || (distance >= endPhone && distance < boardAt + 1))
+      ) {
         renderer.shadowMap.needsUpdate = true;
-      govern(time, changed);
+        shadowLift = lift;
+      }
       renderer.render(scene, camera);
-      if (document.documentElement.classList.contains("scene-loading"))
-        document.documentElement.classList.remove("scene-loading");
-    }
-    // Learn a motion budget across short gestures. Change size before
-    // drawing, so adapting never requires a second render in the same frame.
-    let chained = false, rendered = 0, samples = 0, total = 0, detailTimer, detailPending = false;
-    function govern(time, changed) {
-      const gap = time - rendered;
-      const continuous = chained;
-      chained = changed && !!(frame || sceneMotion);
-      rendered = time;
-      if (detailPending) {
-        detailPending = false;
-        if (!changed) {
-          quality = null; // Stationary, independent of the learned motion scale.
-          applySize(true);
-        }
-      }
-      if (!changed) return;
-      if (continuous && gap >= 300) {
-        motionQuality = .5;
-        samples = total = 0;
-      } else if (gap > 0 && gap < 300) {
-        total += gap;
-        if (++samples >= 8) {
-          if (total / samples > 32)
-            motionQuality = Math.max(.5, motionQuality * .8);
-          samples = total = 0;
-        }
-      } else samples = total = 0;
-      if (quality !== motionQuality) {
-        quality = motionQuality;
-        applySize();
-      }
-      clearTimeout(detailTimer);
-      detailTimer = setTimeout(restoreDetail, 250);
-    }
-    function restoreDetail() {
-      if (frame || sceneMotion || flight || pan) {
-        detailTimer = setTimeout(restoreDetail, 250);
-        return;
-      }
-      detailPending = true;
-      previousBookReady = false;
-      textureChanged = true;
-      queue();
+
     }
     function onScroll() {
-      queue();
+      if (!sceneMotion) queue();
     }
     function queue() {
-      if (!frame) frame = requestAnimationFrame(draw);
+      if (!frame && !sceneMotion) frame = requestAnimationFrame(draw);
     }
     function fallback() {
+      canvas.removeEventListener("webglcontextlost", fallback);
+      still.removeEventListener("change", fallback);
       document.documentElement.classList.remove("scene-loading");
-      clearTimeout(detailTimer);
-      clearInterval(nightTimer);
+      clearInterval(lightTimer);
+      document.removeEventListener("visibilitychange", updateLighting);
       cancelAnimationFrame(frame);
+      stageObserver?.disconnect();
       cancelAnimationFrame(resizing);
       clearTimeout(idle);
       releasePage();
@@ -1823,11 +1886,11 @@
       document.removeEventListener("click", navigate);
       removeEventListener("wheel", interruptFlight);
       removeEventListener("touchstart", interruptFlight);
-      cancelAnimationFrame(sceneMotion);
-      stage.classList.remove("scene-moving");
+      stopSceneMotion();
       removeEventListener("wheel", onSceneWheel);
       removeEventListener("touchstart", onSceneTouchStart);
       removeEventListener("touchmove", onSceneTouchMove);
+      removeEventListener("touchcancel", resetTouch);
       removeEventListener("touchend", onSceneTouchEnd);
       notes.remove();
       skip.remove();
@@ -1852,6 +1915,7 @@
         obj.material?.map?.dispose();
         obj.material?.dispose();
       });
+      windowPattern.dispose();
       renderer.dispose();
     }
     let resizing = 0;
@@ -1866,6 +1930,12 @@
     still.addEventListener("change", fallback, { once: true });
     addEventListener("scroll", onScroll, { passive: true });
     addEventListener("resize", onResize);
+    document.documentElement.classList.remove("scene-loading");
+    const stageObserver = typeof ResizeObserver === "function" ? new ResizeObserver(onResize) : null;
+    stageObserver?.observe(stage);
+    updateLighting();
+    const lightTimer = setInterval(updateLighting, 60000);
+    document.addEventListener("visibilitychange", updateLighting);
     document.addEventListener("visibilitychange", queue);
     resize();
     try {
