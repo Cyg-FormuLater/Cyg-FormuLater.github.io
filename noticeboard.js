@@ -183,7 +183,28 @@ function makeNoticeboard({
   }
   box(side, ivory, 0, -4.1, 0.09, 18, 0.5, 0.2);
   box(board, ivory, 0, -9.7, -0.18, 22, 0.5, 0.27);
-  const windowFrame = group(side, -3.55, 4.18, 0.04);
+  // Keep the aperture in the shadow pass when the room furniture is culled.
+  const opening = group(scene, side.position.x, side.position.y, side.position.z);
+  opening.rotation.copy(side.rotation);
+  const windowFrame = group(opening, -3.55, 4.18, 0.04);
+  // The visible wall is one continuous mesh behind the sky. In the sun's
+  // depth pass, leave the actual glass opening clear and block the plaster.
+  const blocker = new T.MeshBasicMaterial({
+    colorWrite: false, depthWrite: false, side: T.DoubleSide,
+  });
+  const halfWidth = 3.24, halfHeight = 4;
+  const { x: centerX, y: centerY } = windowFrame.position;
+  const leftEdge = centerX - halfWidth, rightEdge = centerX + halfWidth;
+  const bottomEdge = centerY - halfHeight, topEdge = centerY + halfHeight;
+  function blockWall(x0, x1, y0, y1) {
+    const panel = mesh(opening, new T.PlaneGeometry(x1 - x0, y1 - y0),
+      blocker, (x0 + x1) / 2, (y0 + y1) / 2, 0);
+    panel.receiveShadow = false;
+  }
+  blockWall(-9, leftEdge, -4.5, 13.5);
+  blockWall(rightEdge, 9, -4.5, 13.5);
+  blockWall(leftEdge, rightEdge, -4.5, bottomEdge);
+  blockWall(leftEdge, rightEdge, topEdge, 13.5);
   const sky = paint(
     (c, w, h) => {
       const g = c.createLinearGradient(0, 0, 0, h);
@@ -301,6 +322,10 @@ function makeNoticeboard({
       0,
       0.03 + layer * 0.018,
     );
+    // The same alpha cutout drives the leaf silhouettes in the sun map.
+    tree.material.alphaTest = 0.45;
+    tree.material.shadowSide = T.DoubleSide;
+    tree.castShadow = true;
     tree.renderOrder = layer + 1;
   }
   const curtains = [];
@@ -318,9 +343,9 @@ function makeNoticeboard({
     }
     return true;
   }
-  for (const x of [-3.24, 0, 3.24])
+  for (const x of [-halfWidth, 0, halfWidth])
     box(windowFrame, ivory, x, 0, 0.14, 0.18, 8.2, 0.28);
-  for (const y of [-4, 1.1, 4])
+  for (const y of [-halfHeight, 1.1, halfHeight])
     box(windowFrame, ivory, 0, y, 0.14, 6.7, 0.18, 0.28);
   box(windowFrame, oak, 0, -4.16, 0.43, 7.5, 0.22, 0.96);
   box(windowFrame, oak, 0, 4.33, 0.45, 8.8, 0.12, 0.12);
@@ -598,6 +623,7 @@ function makeNoticeboard({
   }
   return {
     draw,
+    catSeat: cabinet.localToWorld(new T.Vector3(-2.03, 3.61, 0.12)),
     refreshClock,
     setLighting,
     animate,

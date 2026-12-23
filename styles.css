@@ -3998,3 +3998,114 @@ html.light-rendering :is(.site-header, .skip-desk, .phone-details, .glass-end) {
 @media (max-width: 880px) {
   #deskStatus:not(:empty) { margin-inline: auto; }
 }
+
+.book-demo .book-page-front svg.book-plot-source { display: none; }
+.live .book-demo canvas.book-plot {
+  position: static;
+  z-index: auto;
+  filter: none;
+  object-fit: contain;
+  pointer-events: none;
+}
+.book-demo .chart-grid:has(.book-plot) { contain: none; }
+
+/* Facing pages share a 409 × 540 print area, flush at the binding. */
+.book-demo:not(.compact-book) .beam-sheet {
+  align-content: center;
+  padding: 24px 22px;
+  border: solid transparent;
+  border-width: 11px 0 11px 11px;
+  background: linear-gradient(to left, #cfaa70, #f7dda9 4%, #ffebbf 12%) padding-box;
+  border-radius: 20px 0 0 20px;
+}
+.book-demo:not(.compact-book) :is(.book-page-front, .book-page-back) {
+  background: linear-gradient(to right, #cfaa70, #f7dda9 4%, #ffebbf 12%);
+  border-radius: 0 9px 9px 0;
+}
+.book-demo:not(.compact-book) .beam-sheet.covered::after,
+.book-demo:not(.compact-book) .book-page-reverse::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  border-radius: 9px 0 0 9px;
+  background:
+    linear-gradient(to left, #c99c60, transparent 10%),
+    repeating-linear-gradient(transparent 0 25px, #a6804b21 25px 26px),
+    #ffebbf;
+}
+.book-demo:not(.compact-book) .book-page-reverse {
+  background: #ffebbf;
+}
+.book-demo:not(.compact-book) .beam-sheet.covered > * { visibility: hidden; }
+
+/* 2D desk lighting continues onto the paper below the desk. */
+.view-2d body {
+  --ink-soft: #49373c;
+  --muted: #59434a;
+  --line: color-mix(in srgb, var(--line-strong) 58%, var(--paper));
+  --paper-deep: color-mix(in srgb, var(--window-light) 45%, var(--beige));
+  --green-line: color-mix(in srgb, var(--green-deep) 25%, var(--paper));
+  --green-wash: color-mix(in srgb, var(--paper) 62%, #b5dcc6);
+  --pill: color-mix(in srgb, var(--paper) 55%, #d7c7ed);
+  --room-light:
+    radial-gradient(ellipse 76% 58% at 80% 12%, color-mix(in srgb, var(--window-light) 78%, transparent), transparent),
+    radial-gradient(ellipse 86% 70% at 0% 88%, color-mix(in srgb, var(--room-shade) 60%, transparent), transparent);
+  background-color: var(--beige);
+  background-image: var(--room-light);
+  background-size: 100% 100svh;
+  background-attachment: fixed;
+}
+.view-2d .desk-art {
+  /* Blend the lower edge into the same light as the first section. */
+  mask-image: linear-gradient(to bottom, black calc(100% - min(10vh, 84px)), transparent);
+}
+.view-2d #top .desk { background: transparent; }
+.view-2d .site-header {
+  background: color-mix(in srgb, var(--paper) 91%, transparent);
+  border-color: color-mix(in srgb, var(--paper) 65%, white);
+  box-shadow: 0 8px 30px #53291120;
+}
+.view-2d .primary-nav.is-open { background: var(--room-light), var(--paper); }
+.view-2d .menu-toggle, .view-2d .view-switch:not(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--line-strong) 35%, var(--paper));
+}
+.view-2d .toolkit-list { gap: 14px 20px; }
+.view-2d .toolkit-list li {
+  padding: clamp(16px, 2vw, 26px);
+  border: 1px solid color-mix(in srgb, var(--paper) 72%, white);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--paper) 74%, var(--tint));
+  box-shadow: 0 5px 14px #572d1710;
+}
+.view-2d .toolkit-list li:nth-child(3n+1) { --tint: #ffc195; }
+.view-2d .toolkit-list li:nth-child(3n+2) { --tint: #a6d7bd; }
+.view-2d .toolkit-list li:nth-child(3n) { --tint: #cabbeb; }
+.view-2d .motto {
+  background: linear-gradient(transparent, var(--pill) 40%, var(--pill) 60%, transparent);
+}
+.view-2d .questions details {
+  background: color-mix(in srgb, var(--paper) 80%, transparent);
+  border: 1px solid var(--line);
+}
+.view-2d .questions details[open] { background: var(--paper); }
+.view-2d .site-footer { border-color: var(--line-strong); color: var(--ink-soft); }
+.view-2d :is(.library-card, .beam-lab) { box-shadow: 0 16px 42px #53291116; }
+@media (prefers-reduced-motion: no-preference) {
+  .view-2d .desk-art picture { transition: opacity 1s ease; }
+}
+
+.view-2d .desk-art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 52% 92% at 13% 49%,
+    color-mix(in srgb, var(--paper) 54%, transparent), transparent 76%);
+}
+.view-2d .intro h1 { background: none; color: var(--ink); }
+@media (max-width: 880px) {
+  .view-2d .desk-art::after {
+    background: linear-gradient(to bottom, color-mix(in srgb, var(--paper) 50%, transparent) 20%, transparent 55%);
+  }
+}

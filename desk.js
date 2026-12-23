@@ -1,7 +1,7 @@
 (() => {
   const night = { sun: 0x91baff, power: 0.42, height: 4, sky: 0xc2cffa, fill: 1.04, bounce: 0.68, lamp: 15, glass: 0x101b42, tint: 0.83, plaster: 0.09 };
-  const morning = { sun: 0xffd9a3, power: 2.32, height: 5.2, sky: 0xe2f1ff, fill: 1.75, bounce: 0.86, lamp: 2, glass: 0xffe7b5, tint: 0.14, plaster: 0.24 };
-  const afternoon = { sun: 0xfff2d9, power: 2.05, height: 7.8, sky: 0xecf6ff, fill: 1.72, bounce: 0.84, lamp: 1.6, glass: 0xfff2d9, tint: 0, plaster: 0.22 };
+  const morning = { sun: 0xffd9a3, power: 2.32, height: 5.2, sky: 0xe2f1ff, fill: 1.75, bounce: 0.86, lamp: 0, glass: 0xffe7b5, tint: 0.14, plaster: 0.24 };
+  const afternoon = { sun: 0xfff2d9, power: 2.05, height: 7.8, sky: 0xecf6ff, fill: 1.72, bounce: 0.84, lamp: 0, glass: 0xfff2d9, tint: 0, plaster: 0.22 };
   const dusk = { sun: 0xffad72, power: 1.8, height: 3.7, sky: 0xffddcf, fill: 1.25, bounce: 0.76, lamp: 8, glass: 0xff925c, tint: 0.32, plaster: 0.17 };
   const cycle = [[0, night], [5, night], [8, morning], [10, morning],
     [13, afternoon], [15, afternoon], [17, dusk], [18, night], [24, night]];
@@ -34,6 +34,24 @@
   const photo = document.querySelector(".desk-art");
   const phases = new Map([[night, "night"], [morning, "morning"],
     [afternoon, "afternoon"], [dusk, "dusk"]]);
+  // Sample the same clock as the desk. Keep diagram inks and screenshots intact.
+  const pageColors = new Map([
+    //             page       paper      window     shadow     edge       accent
+    [morning,   ["#f9e8cd", "#fff9eb", "#ffedbf", "#e5c2a9", "#d1ac86", "#365d47"]],
+    [afternoon, ["#fff9f1", "#fffdfa", "#fff4dc", "#e4e4ee", "#dfcec1", "#355749"]],
+    [dusk,      ["#f3ccaf", "#ffefdd", "#ffdaa3", "#d89c98", "#bf8975", "#724335"]],
+    [night,     ["#e1bd9e", "#fae7ce", "#ffe0a2", "#ad8c94", "#ae7e65", "#533934"]],
+  ]);
+  const tones = ["beige", "paper", "window-light", "room-shade", "line-strong", "green-deep"];
+  function lightPage(a, b, t) {
+    const from = pageColors.get(a), to = pageColors.get(b);
+    tones.forEach((name, i) => {
+      const color = a === b || !t ? from[i] :
+        "color-mix(in srgb, " + from[i] + ", " + to[i] + " " + t*100 + "%)";
+      document.body.style.setProperty("--" + name, color);
+    });
+  }
+
   function stillFrame(phase) {
     const name = phases.get(phase);
     const picture = document.createElement("picture");
@@ -42,18 +60,19 @@
       ["(min-aspect-ratio: 9/5)", "wide"]]) {
       const source = document.createElement("source");
       source.media = media;
-      source.srcset = "assets/desk-" + crop + "-" + name + ".webp";
+      source.srcset = "assets/desk-" + crop + "-" + name + ".webp" + (phase === night ? "?v=ceiling1" : "");
       picture.append(source);
     }
     const image = new Image();
     image.alt = "";
     image.fetchPriority = "high";
     picture.append(image);
-    image.src = "assets/desk-desktop-" + name + ".webp";
+    image.src = "assets/desk-desktop-" + name + ".webp" + (phase === night ? "?v=ceiling1" : "");
     return picture;
   }
   function lightPhoto({ a, b, t }) {
     if (photo.closest(".live") || document.documentElement.classList.contains("scene-loading")) return;
+    lightPage(a, b, t);
     const layers = a === b || !t ? [a] : [a, b];
     const frames = layers.map(phase =>
       photo.querySelector('picture[data-phase="' + phases.get(phase) + '"]') || stillFrame(phase));
@@ -247,10 +266,10 @@
     Object.assign(sun.shadow.camera, {
       left: -8,
       right: 10,
-      top: 7,
+      top: 9,
       bottom: -6,
       near: 0.1,
-      far: 30,
+      far: 40,
     });
     const shadowSize = constrained ? 768 : handheld ? 1024 : 1536;
     sun.shadow.mapSize.set(shadowSize, shadowSize);
@@ -258,6 +277,8 @@
     sun.shadow.radius = constrained ? 1.5 : 3;
     const ambient = new T.HemisphereLight(0xfff4ed, 0xffb18e, 1.62);
     scene.add(ambient);
+    // A broad overhead source fills the walls and furniture without a second shadow map.
+    const ceiling = place(scene, new T.PointLight(0xffebd5, 0, 24, 2), 2.8, 9.6, 5.6);
     const bounce = place(scene, new T.DirectionalLight(0xffdbab, 1), 3, 4, 5);
     const wall = paint(
       (c, w, h) => {
@@ -286,26 +307,22 @@
     wall.repeat.set(42 / 18, 14.625 / 10.125);
     wall.offset.y = -4.5 / 10.125;
     wall.offset.x = (1 - wall.repeat.x) / 2;
-    const windowPattern = paint((c, w, h) => {
+    const wallBounce = paint((c, w, h) => {
       const light = c.createLinearGradient(w * 0.3, 0, w * 0.93, 0);
       light.addColorStop(0, "#000000");
       light.addColorStop(0.43, "#935132");
       light.addColorStop(1, "#fff0bc");
       c.fillStyle = light;
       c.fillRect(0, 0, w, h);
-      c.filter = "blur(10px)";
-      c.fillStyle = "rgba(45,16,12,0.65)";
-      c.transform(1, 0, -0.98, 1, 0, 0);
-      for (const x of [760, 1090, 1420]) c.fillRect(x, -30, 45, h + 60);
     }, 1024, 576);
-    windowPattern.repeat.copy(wall.repeat);
-    windowPattern.offset.copy(wall.offset);
+    wallBounce.repeat.copy(wall.repeat);
+    wallBounce.offset.copy(wall.offset);
     const backWall = mesh(
       scene,
       new T.PlaneGeometry(42, 14.625),
       new T.MeshStandardMaterial({
         map: wall,
-        emissiveMap: windowPattern,
+        emissiveMap: wallBounce,
         emissive: 0xffffff,
         emissiveIntensity: 0.29,
       }),
@@ -378,15 +395,6 @@
       });
       patch.rotation.x = -pi / 2;
     }
-    const sunlight = label(scene, 0.75, 0.006, 1.82, 12.95, 8.42, (c) => {
-      c.filter = "blur(13px)";
-      c.transform(1, -0.14, 0.35, 1, 285, 120);
-      c.fillStyle = "#ffeda737";
-      for (const u of [0, 372])
-        for (const v of [0, 225]) c.fillRect(u, v, 332, 194);
-    });
-    sunlight.rotation.x = -pi / 2;
-    sunlight.renderOrder = -1;
     const floorY = -4.35;
     const oak = finish("#b87750", 0.012);
     const trim = finish("#ffe5bf", 0.006);
@@ -556,11 +564,12 @@
     shell.computeVertexNormals();
     mesh(shade, shell, enamel, 0, -0.72, 0);
     ring(shade, enamel, 0, -1.09, 0, 0.813, 0.045).rotation.x = pi / 2;
-    const glow = new T.MeshBasicMaterial({ color: 0xffefa6 });
+    const glow = new T.MeshStandardMaterial({ color: 0xeee5cd, emissive: 0xffda77 });
+    const bulb = new T.MeshStandardMaterial({ color: 0xf6f3e9, emissive: 0xfffbe7 });
     cyl(shade, glow, 0, -1.092, 0, 0.8, 0.02);
     ball(
       shade,
-      new T.MeshBasicMaterial({ color: 0xfffbe7 }),
+      bulb,
       0,
       -1.11,
       0,
@@ -607,7 +616,8 @@
     const spine = group(volume, -0.96, -0.235, 0);
     box(spine, binding, 0, 0.235, 0, 0.12, 0.47, 2.57, 0.06);
     const hinge = group(volume, -0.96, 0.035, 0);
-    box(hinge, binding, 0.96, 0.165, 0, 1.94, 0.075, 2.57);
+    const coverHinge = group(volume, -0.96, 0.035, 0);
+    box(coverHinge, binding, 0.96, 0.165, 0, 1.94, 0.075, 2.57);
     box(hinge, finish(cream, 0.005), 0.96, 0.062, 0, 1.86, 0.136, 2.49);
     for (const z of [-1.04, -0.96, 0.96, 1.04])
       box(spine, brass, -0.063, 0.235, z, 0.012, 0.36, 0.028);
@@ -633,7 +643,7 @@
     const leftMargin = margin(hinge, 0, true);
     const rightMargin = margin(volume, -0.96, false);
     let lastOpen = -1;
-    const cover = label(hinge, 0.96, 0.205, 0, 1.77, 2.39, (c) => {
+    const cover = label(coverHinge, 0.96, 0.205, 0, 1.77, 2.39, (c) => {
       c.scale(2, 1);
       c.strokeStyle = "#ffe9ad";
       c.lineWidth = 3;
@@ -896,6 +906,97 @@
     const labChildren = Array.from(lab.children);
     const labStyle = lab.getAttribute("style");
     const grid = lab.querySelector(".chart-grid");
+    // Android Chrome can corrupt the composited SVG grid in the portrait book.
+    // Reuse the solver's geometry and values, but paint each plot as one bitmap.
+    const androidChrome = /Android/.test(navigator.userAgent) &&
+      /Chrome\//.test(navigator.userAgent) && handheld;
+    let releasePlots;
+    function mountPlots() {
+      const plots = Array.from(grid.querySelectorAll("svg.chart"), svg => {
+        const bitmap = document.createElement("canvas");
+        bitmap.width = 640;
+        bitmap.height = 300;
+        bitmap.className = "chart book-plot";
+        bitmap.setAttribute("role", "img");
+        bitmap.setAttribute("aria-label", svg.getAttribute("aria-label").split(".")[0]);
+        const ctx = bitmap.getContext("2d", { willReadFrequently: true, alpha: false });
+        if (!ctx) return null;
+        ctx.scale(2, 2);
+        const cursor = svg.querySelector(".plot-cursor");
+        const label = cursor.querySelector("text");
+        const dot = cursor.querySelector("circle");
+        const color = getComputedStyle(dot).fill;
+        const curves = Array.from(svg.querySelectorAll("polygon, path"), el => {
+          const style = getComputedStyle(el);
+          const path = el.localName === "polygon"
+            ? "M" + el.getAttribute("points") + "Z" : el.getAttribute("d");
+          return { path: new Path2D(path), stroke: style.stroke, fill: style.fill,
+            width: parseFloat(style.strokeWidth) };
+        });
+        function paint() {
+          ctx.fillStyle = "#fff4da";
+          ctx.fillRect(0, 0, 320, 150);
+          ctx.lineJoin = "round";
+          function line(x, y, endX, endY, stroke, dash) {
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(endX, endY);
+            ctx.setLineDash(dash);
+            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = stroke;
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+          line(24, 72, 300, 72, "#cbbea4", [4, 5]);
+          line(24, 18, 24, 126, "#bfb094", []);
+          ctx.font = "16px Manrope, sans-serif";
+          ctx.fillStyle = "#665b54";
+          for (const tick of svg.querySelectorAll(".chart-end, .chart-tick")) {
+            ctx.textAlign = tick.getAttribute("text-anchor") === "middle" ? "center" :
+              tick.getAttribute("text-anchor") || "start";
+            ctx.fillText(tick.textContent.trim(), +tick.getAttribute("x"), +tick.getAttribute("y"));
+          }
+          for (const curve of curves) {
+            if (curve.fill !== "none") {
+              ctx.fillStyle = curve.fill;
+              ctx.fill(curve.path);
+            }
+            if (curve.stroke !== "none") {
+              ctx.strokeStyle = curve.stroke;
+              ctx.lineWidth = curve.width;
+              ctx.stroke(curve.path);
+            }
+          }
+          const x = +dot.getAttribute("cx"), y = +dot.getAttribute("cy");
+          line(x, 14, x, 130, color, [4, 3]);
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.arc(x, y, 4.4, 0, 2 * Math.PI);
+          ctx.fill();
+          ctx.strokeStyle = "#fff4da";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.font = "bold 16px Manrope, sans-serif";
+          ctx.textAlign = label.getAttribute("text-anchor");
+          const args = [label.textContent, +label.getAttribute("x"), +label.getAttribute("y")];
+          ctx.lineWidth = 3.5;
+          ctx.strokeText(...args);
+          ctx.fillText(...args);
+        }
+        paint();
+        const observer = new MutationObserver(paint);
+        observer.observe(cursor, { attributes: true, childList: true, subtree: true });
+        svg.after(bitmap);
+        svg.classList.add("book-plot-source");
+        return () => {
+          observer.disconnect();
+          bitmap.remove();
+          svg.classList.remove("book-plot-source");
+        };
+      });
+      return () => plots.forEach(remove => remove?.());
+    }
+
     const table = lab.querySelector(".span-values");
     const tableHome = document.createElement("button");
     tableHome.type = "button";
@@ -923,6 +1024,7 @@
     right.className = "solver-page";
     left.append(...lab.children);
     right.append(stationsFace, turningLeaf);
+    left.classList.add("beam-sheet");
     // Roll the free edge back over the print. The fold follows it across
     // the binding, then flattens onto the facing page. Units are page %.
     const faceFrames = [], curlFrames = [], shadeFrames = [];
@@ -959,11 +1061,14 @@
       curlFrames.push({
         transform: "translateX(" + edge + "%) scaleX(" + width / 100 + ")",
         clipPath: "polygon(" + top.concat(rim, bottom, crease).join(",") + ")",
-        // Let the existing left-page print show through as the paper lands.
-        opacity: Math.min(1, (1 - t) * 6),
+
       });
       shadeFrames.push({ transform: "translateX(" + fold + "%)", opacity: lift });
     }
+    // Only the compact layout has no facing sheet to land on.
+    const singleCurl = curlFrames.map((frame, i) => ({
+      ...frame, opacity: Math.min(1, (1 - i / 48) * 6),
+    }));
     const pageShade = document.createElement("div");
     pageShade.className = "paper-shadow";
     turningLeaf.append(pageShade);
@@ -971,16 +1076,20 @@
     async function turnPage(open) {
       if (turning) return;
       turning = true;
+      left.inert = true;
+      left.classList.remove("covered");
       turningLeaf.inert = stationsFace.inert = true;
       right.classList.add("turning");
       const timing = { duration: still.matches ? 0 : constrained ? 520 : 820, easing: "cubic-bezier(.32,.08,.55,1)",
         direction: open ? "normal" : "reverse", fill: "both" };
       const motion = [chartFace.animate(faceFrames, timing),
-        leafReverse.animate(curlFrames, timing), pageShade.animate(shadeFrames, timing)];
+        leafReverse.animate(bookView.classList.contains("compact-book") ? singleCurl : curlFrames, timing), pageShade.animate(shadeFrames, timing)];
       await Promise.allSettled(motion.map(animation => animation.finished));
       right.classList.toggle("show-stations", open);
       right.classList.remove("turning");
       motion.forEach(animation => animation.cancel());
+      left.classList.toggle("covered", open);
+      left.inert = open;
       turningLeaf.inert = open;
       stationsFace.inert = !open;
       turning = false;
@@ -1056,6 +1165,256 @@
     });
     const tourMarks = pages.map((_, index) =>
       stop("tour-" + String(index + 1).padStart(2, "0"), tourStart + index * step));
+    // Local +Z is the cat's nose. The same rig curls up, jumps and sits.
+    function makeCat() {
+      const root = group(scene, 0, 0, 0);
+      const fur = finish("#e88b45", 0.004);
+      const stripe = finish("#ac4e29", 0.004);
+      const bib = finish("#fff0ce", 0.004);
+      const pink = "#ed927d", dark = "#422635";
+      const torso = group(root, 0, 0, 0);
+      ball(torso, fur, 0, 0, 0, .49, .46, .65);
+      ball(torso, bib, 0, -.04, .39, .355, .38, .33);
+      for (const z of [-.31, -.09, .13]) {
+        const r = Math.sqrt(1 - (z/.65)**2);
+        line(torso, stripe, .043, ...[-1.15,-.65,0,.65,1.15].map(a =>
+          [.48*r*Math.sin(a), .45*r*Math.cos(a), z]));
+      }
+      const head = group(root, 0, 0, 0);
+      ball(head, fur, 0, 0, 0, .49, .415, .425);
+      const eyes = [], legs = [];
+      for (const s of [-1, 1]) {
+        const ear = group(head, s*.32, .315, -.012);
+        ear.rotation.z = -s*.32;
+        cyl(ear, fur, 0, .035, 0, .024, .46, .221).scale.z = .68;
+        cyl(ear, pink, 0, .043, .052, .008, .31, .145).scale.z = .67;
+        ball(head, bib, s*.117, -.126, .357, .176, .14, .098);
+        ball(head, pink, s*.31, -.076, .314, .071, .032, .026);
+        for (const y of [-.145,-.08]) {
+          line(head, dark, .007, [s*.215,y,.435],[s*.4,y-.01,.406],[s*.57,y+(y<-.1?-.055:.042),.37]);
+        }
+        const eye = group(head, s*.20, .035, .383);
+        eye.rotation.y = s*.34;
+        ball(eye, dark, 0, 0, 0, .068,.092,.039);
+        ball(eye, "#fffaf0", -.016,.035,.034,.021);
+        const lid = line(head,dark,.017,[s*.11,.033,.42],[s*.195,-.007,.396],[s*.278,.04,.349]);
+        eyes.push({ eye, lid });
+        line(head,dark,.011,[0,-.119,.462],[s*.054,-.162,.459],[s*.119,-.128,.456]);
+        for (const front of [true,false]) {
+          const leg = group(root,0,0,0);
+          const upper = ball(leg,fur,0,0,0,front ? .128 : .202,.25,front ? .135 : .21);
+          const lower = ball(leg,fur,0,0,0,.106,.22,.118);
+          const paw = ball(leg,bib,0,-.322,.054,.14,.106,.174);
+          legs.push({ leg, s, front, upper, lower, paw });
+        }
+      }
+      for(const x of [-.12,0,.12]){
+        line(head,stripe,.028,[x,.398,.045],[x*.87,.326,.234],[x*.75,.215+Math.abs(x)*.44,.35]);
+      }
+      ball(head,"#a24b4c",0,-.081,.456,.065,.045,.031);
+      const tail = group(root,0,0,0);
+      const tailPath = new T.CatmullRomCurve3([
+        [0,0,0],[.42,0,-.19],[.77,.01,.06],[.79,.04,.61],[.51,.045,1.04],[.06,.06,1.12]
+      ].map(v=>new V(...v)));
+      for(let i=0;i<=24;i++){
+        const p=tailPath.getPoint(i/24);
+        ball(tail,i>=21?bib:i%6<2?stripe:fur,p.x,p.y,p.z,.133-i*.0013);
+      }
+      // Clone the shared sphere geometry before flexing the coat and its stripes.
+      const spine = torso.children.map(part => {
+        part.geometry = part.geometry.clone();
+        const attr = part.geometry.attributes.position;
+        const rest = attr.array.slice();
+        const weights = new Float32Array(attr.count);
+        for (let i=0;i<attr.count;i++) {
+          const z = part.position.z + part.scale.z*attr.getZ(i);
+          weights[i] = Math.max(0,1-(z/.66)**2)/part.scale.y;
+        }
+        return {attr,rest,weights};
+      });
+      let lastArch = 0;
+      function bendBack(arch) {
+        if (lastArch === arch) return;
+        lastArch = arch;
+        for (const {attr,rest,weights} of spine) {
+          for(let i=0;i<attr.count;i++) attr.setY(i,rest[3*i+1]+arch*weights[i]);
+          attr.needsUpdate = true;
+        }
+      }
+      function span(part,y0,z0,y1,z1) {
+        part.position.set(0,(y0+y1)/2,(z0+z1)/2);
+        part.rotation.x = Math.atan2(z1-z0,y1-y0);
+        part.scale.y = Math.hypot(y1-y0,z1-z0)/2 + .088;
+      }
+      const tailRest = tail.children.map(part=>part.position.clone());
+      const tailPoint = new V();
+      const nap = new V(2.17,1.445,.06);
+      const seat = wallTour.catSeat;
+      const shade = group(scene,0,0,0);
+      shadow(shade,0,.003,0,2.18,1.43);
+      let lastPhase = -1, returning = 0;
+      const sight = new V();
+      let nextBlink = 0, blinkStart = -Infinity;
+      return function pose(phase, time) {
+        const p = still.matches ? Number(phase >= .5) : phase;
+        const wake = smooth(p / .19), sit = smooth((p - .86) / .14);
+        // Position follows the tour. The limbs run takeoff-to-landing in either
+        // direction. Blend a midair reversal over travel, not over frame count.
+        if (lastPhase >= 0) returning = clamp(returning + (lastPhase-p)/.16);
+        if (p === 0) returning = 0;
+        if (p === 1) returning = 1;
+        const back = smooth(returning);
+        const directional = fn => (1-back)*fn(p) + back*fn(1-p);
+        const pulse = (start, peak, end) => directional(q =>
+          smooth((q-start)/(peak-start)) * (1-smooth((q-peak)/(end-peak))));
+        const coil = pulse(.07,.185,.265), land = pulse(.765,.86,.99);
+        const leap = clamp((p-.21)/.61);
+        // Round the endpoints of the ballistic arc without slowing its apex.
+        const ramp = .105;
+        const ease = u => u < ramp ? u*u/(2*ramp) :
+          u > 1-ramp ? 1-ramp-(1-u)**2/(2*ramp) : u-ramp/2;
+        const u = ease(leap)/(1-ramp);
+        const air = 4*u*(1-u);
+        const extend = pulse(.175,.39,.68), tuck = pulse(.39,.59,.78);
+        const reach = pulse(.59,.75,.86);
+        root.position.copy(nap).lerp(seat,u);
+        root.position.y += 2.45*air;
+        root.position.z += .15*air;
+        const face = Math.atan2(camera.position.x-seat.x,camera.position.z-seat.z);
+        const yaw = face > pi/2 ? face-2*pi : face;
+        const outward = -1.4 + 2.25*smooth((p-.035)/.203) +
+          (yaw-.85)*smooth((p-.715)/.285);
+        const towardBook = Math.atan2(nap.x-seat.x, nap.z-seat.z);
+        const inward = -1.4 + (towardBook+1.4)*smooth((p-.045)/.18) +
+          (yaw-towardBook)*smooth((p-.81)/.19);
+        root.rotation.y = outward + (inward-outward)*back;
+        // Leading shoulders lift first, then dip as the forepaws take the weight.
+        const lift = .42+.14*wake+.13*sit-.146*coil-.155*land+.105*air;
+        const pitch = -.06-.53*pulse(.16,.287,.548)+.53*pulse(.52,.754,.884)-1.04*sit;
+        const arch = .105*coil-.064*extend+.145*tuck+.10*land;
+        const length = 1+.26*extend+.12*reach-.1*tuck-.1*coil;
+        torso.position.set(0,lift,-.085);
+        torso.rotation.x = pitch;
+        torso.scale.set(1-.1*extend,.88+.12*wake-.11*extend-.06*reach,length);
+        bendBack(arch);
+        const along = (z,y=0) => [
+          lift + y*Math.cos(pitch) - z*length*Math.sin(pitch),
+          -.085 + y*Math.sin(pitch) + z*length*Math.cos(pitch)
+        ];
+        const [neckY,neckZ] = along(.65,.185);
+        head.position.set(.23*(1-wake),.396+(neckY-.396)*wake+.04*sit,
+          .54+(neckZ-.54)*wake+.10*sit);
+        head.rotation.order = "YXZ";
+        head.rotation.y = 1.52*(1-smooth(p/(.215-.07*back))) +
+          .14*extend - .19*back*pulse(.01,.12,.25);
+        head.rotation.z = -.22*(1-wake) + .09*sit-.08*reach;
+        head.rotation.x = -.13 + .45*pitch*(1-sit)+.19*coil+.14*land -
+          sit*Math.min(.76, Math.atan2(camera.position.y-seat.y-1.25,
+          Math.hypot(camera.position.x-seat.x,camera.position.z-seat.z)));
+        // Animate only a resting cat that the current camera can see.
+        sight.copy(root.position);
+        sight.y += sit > .5 ? .85 : .45;
+        sight.project(camera);
+        const visible = !still.matches && Math.abs(sight.x) < 1.08 &&
+          Math.abs(sight.y) < 1.08 && Math.abs(sight.z) < 1;
+        const sleeping = visible && p === 0;
+        const sitting = visible && p === 1;
+        const seconds = time * .001;
+        if (sleeping) {
+          // Lift the rib cage slightly more than the chin, keeping paws planted.
+          const cycle = seconds * 1.62 + .12*Math.sin(seconds*.73);
+          const breath = (.5-.5*Math.cos(cycle)) ** 1.35;
+          torso.scale.y += .042*breath;
+          torso.scale.x += .014*breath;
+          torso.position.y += .016*breath;
+          head.position.y += .008*breath;
+          head.rotation.z += .009*breath;
+        }
+        if (!sitting) {
+          nextBlink = 0;
+          blinkStart = -Infinity;
+        } else if (!nextBlink) {
+          nextBlink = time + 1450;
+        } else if (time >= nextBlink) {
+          blinkStart = time;
+          nextBlink = time + 2800 + Math.random()*3900;
+        }
+        const elapsed = time-blinkStart;
+        const blink = smooth(elapsed/110)*(1-smooth((elapsed-155)/195));
+        for (const {eye,lid} of eyes) {
+          eye.scale.y = Math.max(.001,wake*(1-blink));
+          eye.visible = wake>.08 && blink<.86;
+          lid.visible = !eye.visible;
+        }
+        for(const {leg,s,front,upper,lower,paw} of legs){
+          const offset = s*.014;
+          const stride = front ? pulse(.16+offset,.325+offset,.54+offset) + pulse(.59+offset,.735+offset,.827+offset) :
+            pulse(.225+offset,.39+offset,.58+offset);
+          const [jointY,jointZ] = along(front ? .37:-.38,-.075);
+          const active = smooth(p/.15)*(1-sit);
+          const baseZ = front ? .42-.13*sit : -.435+.24*sit;
+          leg.position.set(s*(front ? .198:.314),.425+active*(jointY-.425),
+            baseZ+active*(jointZ-baseZ));
+          const floating = front ? pulse(.145,.31,.79) + pulse(.53,.705,.811)*.62 :
+            pulse(.25,.54,.866);
+          const y = -.322 + active*(.425-leg.position.y) +
+            floating*(.28+.18*tuck) + (front ? .24:-.05)*stride;
+          const z = .054+(front?1:-1)*(.63*stride-.12*tuck)+s*.07*air;
+          // Elbows fold back, knees fold forward. Keep the toes level on contact.
+          const bend = (front?-1:1)*(.14*coil+.19*tuck+.12*land+.06*air);
+          const my = y*.5, mz = z*.5+bend;
+          span(upper,0,0,my,mz);
+          span(lower,my,mz,y,z);
+          paw.position.set(0,y,z);
+          paw.rotation.x = front ? -.32*stride : .82*stride;
+        }
+        const trail = directional(q => smooth((q-.105)/.23)*(1-smooth((q-.77)/.23)));
+        const [hipY,hipZ] = along(-.49);
+        tail.position.set(0,.14+.05*sit+trail*(hipY-.14),-.546+.19*sit+trail*(hipZ+.546));
+        tail.rotation.y = .18;
+        tail.scale.setScalar(.98-.15*sit);
+        // Integrate a delayed bend along the tail so the tip follows the hips.
+        let tx=0,ty=0,tz=0;
+        let sx=0,sy=0,sz=0;
+        const sway = seconds*1.52 + .36*Math.sin(seconds*.69);
+        const flick = Math.max(0,Math.cos(seconds*1.19))**6;
+        tail.children.forEach((part,i)=>{
+          const f=i/24, delay=f*.105;
+          const straight = directional(q => smooth((q-.09-delay)/.2)*(1-smooth((q-.695-delay)/.20)));
+          const rest = tailRest[i];
+          if (i) {
+            const tilt = directional(q => .50*Math.sin(2*pi*(q-delay-.35)) +
+              .81*Math.sin(5.6*f-8*q+2.25)) + .35*f*f;
+            const swing = directional(q => .18+.44*Math.sin(8*q-3.7*f));
+            tx += .088*Math.sin(swing)*Math.cos(tilt);
+            ty += .088*Math.sin(tilt);
+            tz -= .088*Math.cos(swing)*Math.cos(tilt);
+          }
+          part.position.copy(rest).lerp(tailPoint.set(tx,ty,tz),straight);
+          if (sitting && i) {
+            // Rotate each rest segment, preserving its length as the wave
+            // travels from the haunches to the more mobile white tip.
+            const prev = tailRest[i-1];
+            const dx=rest.x-prev.x, dy=rest.y-prev.y, dz=rest.z-prev.z;
+            const angle=.26*f*Math.sin(sway-2.1*f);
+            const curl=f*f*(.24+.18*Math.sin(sway-3*f)+.44*flick);
+            const across=dx*Math.cos(angle)+dz*Math.sin(angle);
+            sx += across*Math.cos(curl)+dy*Math.sin(curl);
+            sy += dy*Math.cos(curl)-across*Math.sin(curl);
+            sz += dz*Math.cos(angle)-dx*Math.sin(angle);
+            part.position.set(sx,sy,sz);
+          }
+        });
+        shade.visible = leap===0 || leap===1;
+        shade.position.copy(root.position);
+        if(lastPhase!==p) renderer.shadowMap.needsUpdate = true;
+        lastPhase=p;
+        if (sitting) return elapsed < 360 ? 24 : 52;
+        return sleeping ? 72 : 0;
+      };
+    }
+    const poseCat = makeCat();
+    let catPhase = 0, catDelay = 0;
     const flashMark = stop("flashcards", flashAt + 0.24),
       bookMark = stop("beam", bookAt + 0.18);
     const pageNav = document.createElement("div");
@@ -1116,6 +1475,7 @@
         "matrix3d(" + [...a, ...b, 0, 0, 1, 0, ...c].join(",") + ")";
     }
     function restoreDemos() {
+      releasePlots?.();
       wallTour.restore();
       guide.remove();
       right.classList.remove("show-stations");
@@ -1308,17 +1668,24 @@
       const mix = key => a[key] + (b[key] - a[key]) * t;
       const oldHeight = sun.position.y;
       const color = key => new T.Color(a[key]).lerp(new T.Color(b[key]), t);
-      sun.position.set(11, mix("height"), 2.7);
+      // Keep the shadow camera outside the entire opening, even at a low sun angle.
+      const height = mix("height");
+      sun.position.set(22, 2 * height, 4.95);
       sun.color.copy(color("sun"));
       sun.intensity = mix("power");
       ambient.color.copy(color("sky"));
       ambient.intensity = mix("fill");
       bounce.intensity = mix("bounce");
+      const nightWeight = (a === night ? 1 - t : 0) + (b === night ? t : 0);
+      ceiling.intensity = 92 * nightWeight;
+      ceiling.visible = nightWeight > 0;
       lampLight.intensity = mix("lamp");
-      halo.material.opacity = 0.22 + lampLight.intensity * 0.052;
+      const lit = Math.min(1, lampLight.intensity / 8);
+      lampLight.visible = halo.visible = lit > 0;
+      glow.emissiveIntensity = lit * .86;
+      bulb.emissiveIntensity = lit;
+      halo.material.opacity = lit * .22 + lampLight.intensity * .052;
       const daylight = Math.max(0, (sun.intensity - night.power) / (morning.power - night.power));
-      sunlight.material.opacity = daylight;
-      sunlight.material.color.copy(sun.color);
       backWall.material.emissive.copy(sun.color);
       backWall.material.emissiveIntensity = 0.44 * daylight;
       wallTour.setLighting(color("glass"), mix("tint"), mix("plaster"));
@@ -1430,7 +1797,7 @@
       if (still.matches || skip.hash !== "#board") return;
       event.preventDefault();
       stopSceneMotion();
-      if (!pan) pan = { start: performance.now(), source: Math.max(0, last), phase: 0 };
+      if (!pan) pan = { start: performance.now(), source: Math.max(0, last), cat: catPhase, phase: 0 };
       queue();
     });
     function cancelPan() {
@@ -1479,7 +1846,7 @@
       const from = angles();
       const across = (from.y < -pi / 2) !== (top > boardAt + 2.43 && top < boardAt + 13.45);
       flight = still.matches ? null : {
-        caption: Number(notes.style.opacity), page: active,
+        cat: catPhase, caption: Number(notes.style.opacity), page: active,
         from, position: camera.position.clone(), zoom: camera.zoom,
         shift: camera.projectionMatrix.elements.slice(8, 10),
         lift: (phone.position.y - 1.32) / 1.18,
@@ -1638,7 +2005,7 @@
       return camera.rotation.y < -pi / 2;
     }
 
-    let fixedPhone = false, shadowLift = -1;
+    let fixedPhone = false, shadowLift = -1, lastCurtainShadow = -Infinity;
     let previousTime = 0,
       velocity = 0;
     function draw(time, swipePosition) {
@@ -1717,11 +2084,15 @@
       const roomDistance = pan ? 1.18 + 2.68 * pan.phase : t * length - boardAt;
       const depart = pan ? smooth(pan.phase / 0.34) : 0;
       const breeze = !constrained && (!handheld || last !== t) && wallTour.animate(time, roomDistance);
+      if (breeze && time - lastCurtainShadow >= 100) {
+        renderer.shadowMap.needsUpdate = true;
+        lastCurtainShadow = time;
+      }
       if (breeze && !handheld && !frame) {
         clearTimeout(idle);
         idle = setTimeout(queue, 36);
       }
-      if (!flight && !pan && !textureChanged && last === t && t * length > tourStart && !timeChanged && !breeze)
+      if (!flight && !pan && !textureChanged && last === t && t * length > tourStart && !timeChanged && !breeze && !catDelay)
         return;
       textureChanged = false;
       const changed = !!flight || !!pan || last !== t;
@@ -1767,15 +2138,18 @@
       phone.position.z = 0.34 * lift;
       phone.rotation.set(-tilt, 0, 0);
       const overhead = smooth((distance - endPhone) / 1.42);
-      const take = move("take", smooth((distance - flashAt - 0.72) / 1.06));
-      const open = move("open", smooth((distance - flashAt - 1.78) / 1.05));
+      catPhase = pan ? pan.cat + (1-pan.cat)*smooth(pan.phase/.38) :
+        move("cat", clamp((distance - flashAt - .28) / 1.16));
+      const take = move("take", smooth((distance - flashAt - .72) / 1.06)) *
+        smooth((catPhase - .35) / .35);
+      const open = move("open", smooth((distance - flashAt - 1.78) / 1.05)) * smooth((catPhase-.55)/.38);
       const closeup = smooth((distance - flashAt - 2.58) / 0.67);
       const cardReady =
         distance >= flashAt - 0.014 && distance < flashAt + 0.78;
       const bookReady = distance >= bookAt && distance <= boardAt;
       skip.hidden = !!flight || !!pan || distance >= boardAt;
       cardView.inert = !cardReady || !!pan;
-      const controls = arrive * smooth((distance - flashAt + 0.16) / 0.16) *
+      const controls = (1 - smooth(catPhase/.12)) * arrive * smooth((distance - flashAt + 0.16) / 0.16) *
         (1 - smooth((distance - flashAt - 0.72) / 0.16)) * (1 - depart);
       cardView.style.setProperty("--controls", controls);
       const unfolding = open > 0.51 && distance < bookAt;
@@ -1787,7 +2161,7 @@
         skip.textContent = skipTarget === "#features" ? "Features ↓" : "Skip tour ↓";
       }
       const w = viewW, h = viewH;
-      const single = (w < 720 && aspect < 1.22) || aspect < 0.88;
+      const single = w <= h || (w < 720 && aspect < 1.22);
       const flashHeight = Math.min(Math.max(178, h - 220), w * 1.05, 525);
       const bookHeight = Math.min(
         h - (h < 550 ? 98 : 122),
@@ -1810,6 +2184,10 @@
         1.2 - 0.96 * take + (flight ? 1.25 : 3.1) * Math.sin(take * pi),
         4.25 * take,
       );
+      // The boards separate first. Half the paper block follows the front board.
+      const coverOpen = single ? open : 1 - (1-open)**1.45;
+      coverHinge.rotation.z = pi * coverOpen;
+      coverHinge.position.y = .035 - .07 * smooth(coverOpen);
       hinge.rotation.z = pi * open;
       hinge.position.y = 0.035 - 0.07 * smooth(open);
       spine.scale.y = 1 - 0.58 * smooth(open / 0.55);
@@ -1841,6 +2219,11 @@
       const aim = focus.getPoint(travel).lerp(look, overhead);
       camera.position.lerp(high, overhead);
       camera.position.y += Math.sin(overhead * pi) * 1.85;
+      // Pull back briefly so the leap is visible before the beam book opens.
+      const peek = still.matches || flight || pan ? 0 :
+        smooth((distance-flashAt-.24)/.205) * (1-smooth((distance-flashAt-.95)/.56));
+      aim.lerp(new V(2.56 + 2.35*smooth((catPhase-.22)/.32),1.78 + 1.14*smooth((catPhase-.2)/.26),.54),peek);
+      camera.position.lerp(new V(.48,6.6,Math.max(7,3.5/aspect)),peek);
       camera.lookAt(aim);
 
       halo.quaternion.copy(camera.quaternion);
@@ -1869,6 +2252,11 @@
 
       const showBook = wallTour.draw(roomDistance, w, h, pan?.phase, flight && glide);
       camera.updateMatrixWorld();
+      catDelay = poseCat(catPhase, time);
+      if (catDelay && !frame && !sceneMotion && !breeze && !(dust.length && !handheld && approach < 1)) {
+        clearTimeout(idle);
+        idle = setTimeout(queue, catDelay);
+      }
       const point = jarCenter.copy(jar.position).setY(0.52).applyMatrix4(camera.matrixWorldInverse);
       const depth = -point.z;
       point.applyMatrix4(camera.projectionMatrix);
@@ -1925,6 +2313,12 @@
       if (!single && left.parentNode !== lab) lab.prepend(left);
       bookView.classList.toggle("compact-book", single);
       bookView.classList.toggle("project-compact", single);
+      if (androidChrome && single && w < h && w < 600 && !bookView.hidden) {
+        if (!releasePlots) releasePlots = mountPlots();
+      } else if (releasePlots) {
+        releasePlots();
+        releasePlots = null;
+      }
       if (!bookView.hidden && single) {
         const layoutWidth = 682 * bookWidth / bookHeight;
         lab.style.width = layoutWidth + "px";
@@ -1948,7 +2342,7 @@
         projectPage(
           left,
           hinge,
-          [1.92, -0.007, -1.285],
+          [1.92, -0.016, -1.285],
           [-1.92 / 420, 0, 0],
           [0, 0, 2.57 / 562],
         );
@@ -2031,7 +2425,7 @@
         obj.material?.map?.dispose();
         obj.material?.dispose();
       });
-      windowPattern.dispose();
+      wallBounce.dispose();
       renderer.dispose();
     }
     let resizing = 0;
