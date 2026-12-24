@@ -1854,7 +1854,9 @@
         open: hinge.rotation.z / pi,
         card: card.rotation.y, scale: volume.scale.z,
         start: performance.now(), phase: 0, across,
-        duration: across ? 3300 : dest === flashMark ? 2200 : 1850,
+        duration: stepped && across ? 4700 :
+          stepped && (dest === bookMark || (catPhase > 0 && top < bookAt)) ? 3700 :
+          across ? 3300 : dest === flashMark ? 2200 : 1850,
       };
       pan = null;
       velocity = 0;
@@ -1889,6 +1891,18 @@
     }
     const freeScroll = target => target.closest(
       ".site-header, .key-stations-page, input:not(#probeSlider)");
+    const solverPath = [[0,0,0], [.29,.17,.68], [.61,.46,1], [1,1,0]];
+    const boardPath = [[0,0,0], [.32,.27,.94], [.55,.46,.77], [.77,.69,1.55], [1,1,0]];
+    function sceneProgress(t, path, reverse) {
+      if (!path) return smooth(t);
+      const time = reverse ? 1 - t : t;
+      const i = path.findIndex(([end], index) => index > 0 && time <= end);
+      const [start, a, va] = path[i - 1], [end, b, vb] = path[i];
+      const span = end - start, u = (time - start) / span;
+      const value = a + (b - a) * smooth(u) +
+        span * u * (1 - u) * ((1 - u) * va - u * vb);
+      return reverse ? 1 - value : value;
+    }
     function stepScene(direction) {
       if (!stepped || !direction || sceneMotion || !root.classList.contains("live")) return;
       interruptFlight();
@@ -1901,13 +1915,18 @@
       sceneTarget = next;
       const from = scrollY, to = origin + next * unit();
       const span = Math.abs(next - position);
-      const duration = Math.min(4600, 950 + 620 * span);
+      const low = Math.min(position, next), high = Math.max(position, next);
+      const solver = low < bookAt && high > flashAt + 0.3;
+      const board = (low < boardAt + 3.68 && high > boardAt) ||
+        (low < boardAt + 14.7 && high > boardAt + 12.2);
+      const duration = board ? 6400 : solver ? 5200 : Math.min(4600, 950 + 620 * span);
       let previous = performance.now(), elapsed = 0;
       function advance(now) {
         elapsed += Math.min(80, Math.max(0, now - previous));
         previous = now;
         const t = still.matches ? 1 : Math.min(1, elapsed / duration);
-        const eased = t * t * (3 - 2 * t);
+        const path = solver ? solverPath : board ? boardPath : null;
+        const eased = sceneProgress(t, path, board && low > boardAt ? direction > 0 : direction < 0);
         scrollTo({ top: from + (to - from) * eased, behavior: "instant" });
         if (frame) cancelAnimationFrame(frame);
         draw(now, t === 1 ? next : position + (next - position) * eased);
@@ -2021,7 +2040,7 @@
       }
       if (pan) {
         const dt = Math.max(0, time - pan.start);
-        pan.phase = pan.reversing ? pan.from - dt / 1800 : dt / 2700;
+        pan.phase = pan.reversing ? pan.from - dt / (stepped ? 4200 : 1800) : dt / (stepped ? 4200 : 2700);
         if (pan.phase >= 1) {
           scrollTo({
             top: root.getBoundingClientRect().top + scrollY + (boardAt + 3.86) * unit(),
@@ -2221,7 +2240,7 @@
       camera.position.y += Math.sin(overhead * pi) * 1.85;
       // Pull back briefly so the leap is visible before the beam book opens.
       const peek = still.matches || flight || pan ? 0 :
-        smooth((distance-flashAt-.24)/.205) * (1-smooth((distance-flashAt-.95)/.56));
+        smooth((distance-flashAt-.24)/(stepped ? .54 : .205)) * (1-smooth((distance-flashAt-.95)/(stepped ? .8 : .56)));
       aim.lerp(new V(2.56 + 2.35*smooth((catPhase-.22)/.32),1.78 + 1.14*smooth((catPhase-.2)/.26),.54),peek);
       camera.position.lerp(new V(.48,6.6,Math.max(7,3.5/aspect)),peek);
       camera.lookAt(aim);
